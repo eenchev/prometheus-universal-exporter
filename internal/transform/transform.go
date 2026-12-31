@@ -297,7 +297,7 @@ func logRuleFailure(ctx context.Context, c *model.Collector, rule model.MetricRu
 	}
 	// The line is no longer than a failure's text may be, whatever the
 	// rule's error quotes of the response (model.BoundedFailure).
-	ruleLogger(ctx).Error("metric extraction failed", "collector", collectorName(c), "metric", rule.Name, "error_mode", rule.ErrorMode, "error", model.BoundedFailure(err), "failures", failures)
+	ruleLogger(ctx).ErrorContext(ctx, "metric extraction failed", "collector", collectorName(c), "metric", rule.Name, "error_mode", rule.ErrorMode, "error", model.BoundedFailure(err), "failures", failures)
 }
 
 // ruleFailures gathers the failures of rules that carried on, under log or

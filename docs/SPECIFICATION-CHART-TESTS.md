@@ -284,6 +284,8 @@ are skipped and the text checks of the templates still run:
    a `server.probeDefaultTimeout` longer than `server.probeMaxTimeout`, or
    than the exporter's 5m when that is left out, naming both; the default
    MUST render `--log.level=info` and neither timeout flag.
+   `server.logTraceId=true` MUST render `--log.trace-id`, which the default
+   MUST NOT.
 9a. Static targets enabled, which MUST add the `--static-targets.file`
    argument and render the target document into its own ConfigMap, mounted
    outside the configuration directory (§ 33.2). An

@@ -152,6 +152,10 @@ server:
   # Log level of the exporter: debug, info, warn or error. Logs are JSON lines
   # on stderr.
   logLevel: info
+  # Write the trace id of its probe or static target scrape, as trace_id, on
+  # each log line of one (--log.trace-id), so that the lines of one probe can
+  # be found together. The id does not mean that the trace was exported.
+  logTraceId: false
   # How much of Prometheus's scrape timeout (the monitor's scrapeTimeout) a
   # probe leaves unused, so it can answer with its own error, such as a slow
   # target or a hung file read, before Prometheus gives up. A Go duration of

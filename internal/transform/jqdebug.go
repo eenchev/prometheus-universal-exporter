@@ -33,7 +33,8 @@ const (
 // jqTold takes what a transform's programs tell. The rules of a transform
 // run one after another, so it needs no lock.
 type jqTold struct {
-	logger   *slog.Logger
+	// info logs a line to the debug probe's report, with its context.
+	info     func(msg string, args ...any)
 	programs map[string]*gojq.Code
 	// rule names the rule being evaluated.
 	rule  string
@@ -47,7 +48,8 @@ func newJQTold(ctx context.Context) *jqTold {
 	if !ok {
 		return nil
 	}
-	return &jqTold{logger: logger, programs: map[string]*gojq.Code{}}
+	info := func(msg string, args ...any) { logger.InfoContext(ctx, msg, args...) }
+	return &jqTold{info: info, programs: map[string]*gojq.Code{}}
 }
 
 // jqToldOf is the jqTold of a Transform's context, nil for a scrape that
@@ -89,7 +91,7 @@ func (t *jqTold) tell(function, expression string, value any) {
 	t.lines++
 	switch {
 	case t.lines == jqToldLines+1:
-		t.logger.Info("the transform's expressions called debug or stderr more often; the rest is left out", "shown", jqToldLines)
+		t.info("the transform's expressions called debug or stderr more often; the rest is left out", "shown", jqToldLines)
 		return
 	case t.lines > jqToldLines:
 		return
@@ -98,7 +100,7 @@ func (t *jqTold) tell(function, expression string, value any) {
 	if written, err := json.Marshal(value); err == nil {
 		text = string(written)
 	}
-	t.logger.Info("jq "+function, "rule", t.rule, "expression", jqToldCut(expression), "value", jqToldCut(text))
+	t.info("jq "+function, "rule", t.rule, "expression", jqToldCut(expression), "value", jqToldCut(text))
 }
 
 // jqToldCut is text, cut to its first jqToldBytes, at a character, with

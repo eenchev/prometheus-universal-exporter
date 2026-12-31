@@ -157,5 +157,5 @@ func logEngineStack(ctx context.Context, c *model.Collector, rule model.MetricRu
 	if !logger.Enabled(ctx, slog.LevelDebug) {
 		return
 	}
-	logger.Debug("the XPath engine failed with a runtime error", "collector", collectorName(c), "metric", rule.Name, "error", failure, "stack", string(debug.Stack()))
+	logger.DebugContext(ctx, "the XPath engine failed with a runtime error", "collector", collectorName(c), "metric", rule.Name, "error", failure, "stack", string(debug.Stack()))
 }

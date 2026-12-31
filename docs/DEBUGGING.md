@@ -1370,7 +1370,9 @@ The report lists:
   without a name is listed as `rule without a name`, and a metric's name
   longer than 200 bytes by its first 200.
 - **Logs:** everything that the trip logged at any level, whatever
-  `--log.level` is, including what a Python script printed. It also shows
+  `--log.level` is, including what a Python script printed. With
+  [`--log.trace-id`](LOGGING.md#trace-ids), each line ends with the run's
+  trace id. It also shows
   the memory that the transform used, beside the limit that it is held to:
   - for the expressions of a `jq` or `yq` transform, the peak that they held
     ([`limits.max_expression_memory`](RUNNING.md#memory)), measured with garbage

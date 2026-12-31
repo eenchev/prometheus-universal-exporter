@@ -5,7 +5,8 @@
 // session cache over TCP, the warehouses' machines over Modbus TCP, MQTT
 // and OPC UA (industrial.go), the dispatch job's textfiles (fulfilment.go)
 // and API (dispatch.go),
-// the warehouses' queues in a Redis (redis.go), the reports the shop's jobs
+// the warehouses' queues in a Redis (redis.go), the shop's events in a Kafka
+// cluster (kafka.go), the reports the shop's jobs
 // upload to an S3 bucket (bucket.go),
 // Google Cloud's metadata server and Cloud Monitoring API (googlecloud.go),
 // an HTTP service discovery list, a Kubernetes API server with a few pods
@@ -122,6 +123,9 @@ func run(dir, files string) error {
 		servers = append(servers, server(p.port, metrics(p.port)))
 	}
 	listeners := map[int]func(net.Listener) error{cachePort: serveCache, redisPort: serveRedis, modbusPort: serveModbus, mqttPort: serveMQTT}
+	for id := 1; id <= kafkaBrokers; id++ {
+		listeners[kafkaPort+id-1] = serveKafka(id)
+	}
 	errs := make(chan error, len(servers)+len(listeners)+2)
 	for port, serve := range listeners {
 		l, err := listen(port)

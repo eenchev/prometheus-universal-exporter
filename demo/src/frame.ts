@@ -45,6 +45,7 @@ export const PROBE_TARGETS: Record<string, string> = {
   carrier_handovers: "http://127.0.0.1:8190",
   redis_server: "127.0.0.1:56379",
   dispatch_queue_redis: "127.0.0.1:56379",
+  shop_kafka: "127.0.0.1:9092",
   stock_counts_s3: "shop-reports",
   backup_s3: "shop-reports",
   cold_room_modbus: "modbus://127.0.0.1:5020/1",

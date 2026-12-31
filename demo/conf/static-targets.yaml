@@ -73,6 +73,8 @@ targets:
   - {<<: *redis, name: queue_berlin, collector: dispatch_queue_redis, params: {param_warehouse: berlin}, labels: {warehouse: berlin, region: eu}}
   - {<<: *redis, name: queue_newark, collector: dispatch_queue_redis, params: {param_warehouse: newark}, labels: {warehouse: newark, region: us}}
   - {<<: *redis, name: queue_singapore, collector: dispatch_queue_redis, params: {param_warehouse: singapore}, labels: {warehouse: singapore, region: apac}}
+  # The shop's Kafka cluster, reached through its first broker.
+  - {name: events_kafka, collector: shop_kafka, target: 127.0.0.1:9092, labels: {cluster: shop}, export_via_otlp: true}
   # The shop's bucket: every warehouse's last stock count, and the report of
   # the last backup.
   - {name: stock_counts, collector: stock_counts_s3, target: shop-reports, export_via_otlp: true}

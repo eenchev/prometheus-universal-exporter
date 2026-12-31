@@ -25,7 +25,7 @@ The demo is a recording. It has no backend.
 
 1. CI builds the exporter and the Target Allocator of the commit
    (`demo/build.sh`), with the opt-in `mongodb`, `modbus`, `mqtt`,
-   `opcua` and `gcpmonitoring` request types and the `discovery_rules` feature, and starts them
+   `opcua`, `gcpmonitoring` and `kafka` request types and the `discovery_rules` feature, and starts them
    (`demo/start.sh`): two allocator instances, peers, and two exporters,
    members `exporter-1` and `exporter-2`, with OTLP export of metrics, logs
    and traces on: the slow and the failed scrapes' traces, and one in ten of
@@ -116,6 +116,7 @@ The collectors are in `demo/conf/config.yaml`, their targets in
 | `carrier_handovers` | The same API, a region's parcels by carrier | A shorter chain with the region as a parameter: the region's last run, then its handover, the answer. With two chained collectors a dropdown chooses the one drawn. |
 | `redis_server` | The Redis that the warehouses queue parcels in | `INFO`'s sections read with jq, the keys of each database and a derived memory ratio. |
 | `dispatch_queue_redis` | The same Redis, a queue a warehouse | Read-only commands with the warehouse as a parameter: a list's length, and a hash whose text values become counters. Its [connection is kept](REQUESTS-CONNECTIONS.md#kept-connections) between scrapes, so its static targets offer **(Re)use a persistent connection**, and the output says which connection the run used. |
+| `shop_kafka` | The shop's events on a Kafka cluster of three brokers | A single static target, the first broker, from which the scrape finds the others. Topics, offsets and consumer groups, with kafka_exporter's names for the series it has too, and each group's lag in messages and, from the messages' own times (`lag_timestamps`), in seconds. |
 | `stock_counts_s3` | An S3 bucket's prefix, a JSON object a warehouse | Every object under the prefix read in one scrape and labelled `file`, with `max_age`, from a store other than AWS. |
 | `backup_s3` | One object of the same bucket | The report of an hourly backup, refused when it is over two hours old, its checksum `required`. |
 | `cold_room_modbus` | A Modbus TCP gateway, a unit a warehouse | Floats in two registers, a meter's 32-bit counter with its registers swapped, a set point in tenths, a coil and a discrete input. |
@@ -162,6 +163,13 @@ story:
 - A warehouse's queue in Redis is as long as the parcels that MySQL says
   wait to be shipped, and what was pushed and popped are its packed and
   shipped orders (`demo/feed/redis.go`).
+- On Kafka, a warehouse's partition of the `orders` topic has an event for
+  each of its orders, and of `parcels` for each it packed, and a provider's
+  partition of `payments` one for each transaction. The `packing-lines`
+  group's lag is the orders that MySQL says wait to be packed, about ten
+  minutes of them, and the `dispatch-job` group's is the parcels in the Redis
+  queues. The `reports` job reads up to the last full hour
+  (`demo/feed/kafka.go`).
 - The stock counts in the S3 bucket are the inventory CSV's quantities,
   uploaded when they were counted, and the orders in the backup's report are
   those that the shop had taken when the backup began, on the hour

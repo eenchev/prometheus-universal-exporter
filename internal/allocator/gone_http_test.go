@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/allocapi"
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
@@ -191,4 +192,10 @@ func TestAPeerShuttingDownIsGrey(t *testing.T) {
 	if n := v.Peers[1]; !n.Down || n.Stopped || n.Edge.Class != "down" {
 		t.Errorf("the one down is drawn %+v", n)
 	}
+}
+
+// setShowGone has a draw what has gone for keep, as web.ui.show_gone says it.
+func setShowGone(a *Allocator, keep time.Duration) {
+	d := model.Duration(keep)
+	a.ui.Store(&model.UIConfig{ShowGone: &d})
 }

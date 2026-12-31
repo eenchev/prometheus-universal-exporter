@@ -190,8 +190,3 @@ func (s *Server) SetDebug(level DebugLevel) {
 	s.dangerous.open.Store(level == DebugDangerous)
 	s.dangerous.last = *ui
 }
-
-// SetStatusRefresh puts d in web.ui of the configuration in force.
-func (s *Server) SetStatusRefresh(d time.Duration) {
-	s.manager.Get().Web.UI.StatusRefresh = statusRefreshText(d)
-}

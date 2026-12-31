@@ -218,3 +218,8 @@ func TestTheStatusFragmentIsGuardedAsThePageIs(t *testing.T) {
 		t.Errorf("same-origin with the credential the fragment answered %d, Cache-Control %q: %s", r.Code, r.Header().Get("Cache-Control"), r.Body)
 	}
 }
+
+// SetStatusRefresh puts d in web.ui of the configuration in force.
+func (s *Server) SetStatusRefresh(d time.Duration) {
+	s.manager.Get().Web.UI.StatusRefresh = statusRefreshText(d)
+}

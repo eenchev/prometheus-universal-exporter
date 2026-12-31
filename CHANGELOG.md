@@ -13,6 +13,25 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.26.1
+
+### What changed for you
+
+- Deploys exporter 2.26.1: read its `### What changed for you` before
+  upgrading.
+
+## exporter 2.26.1
+
+### What changed for you
+
+- Nothing; you can upgrade without changes.
+
+### New
+
+- On the *Collectors* page, clicking the selected *Copy as* button again hides
+  the box with the copied text
+  ([Debugging on the Collectors page](docs/DEBUGGING.md#debugging-on-the-collectors-page)).
+
 ## chart 2.26.0
 
 ### What changed for you

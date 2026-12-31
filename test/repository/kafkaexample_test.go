@@ -90,4 +90,30 @@ func TestTheKafkaExampleWritesKafkaExportersSeries(t *testing.T) {
 	if !regexp.MustCompile(`(?m)^kafka_consumergroup_lag_seconds\{consumergroup="billing",topic="orders"\} (0\.\d*[1-9]\d*|[1-9][\d.]*)$`).MatchString(body) {
 		t.Errorf("no lag in seconds in\n%s", body)
 	}
+	// While a partition has no leader, the lag of a group that committed to
+	// it is not known: its series go, rather than say that nothing is
+	// committed or that the group has caught up. A group that committed
+	// nothing keeps its -1 and 0.
+	k.Edit(func(c *kafkatest.Cluster) {
+		c.Topics[0].Partitions[1].Leader = -1
+		c.Groups[0].Offsets["orders"] = map[int32]int64{0: 220, 1: 10}
+		c.Groups = append(c.Groups, kafkatest.Group{Name: "idle", Protocol: "consumer", State: "Empty", Coordinator: 1, Offsets: map[string]map[int32]int64{"orders": {0: -1, 1: -1}}})
+	})
+	recorder = httptest.NewRecorder()
+	exp.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/probe?collector=kafka&target="+k.Brokers[0].Addr, nil))
+	body = recorder.Body.String()
+	for _, want := range []string{
+		"kafka_consumergroup_lag" + g0 + " 0", "kafka_consumergroup_current_offset" + g1 + " 10",
+		`kafka_consumergroup_lag{consumergroup="idle",partition="1",topic="orders"} -1`,
+		`kafka_consumergroup_lag_sum{consumergroup="idle",topic="orders"} 0`,
+	} {
+		if !strings.Contains(body, want+"\n") {
+			t.Errorf("with a leader down, no %q in\n%s", want, body)
+		}
+	}
+	for _, absent := range []string{"kafka_consumergroup_lag" + g1, `kafka_consumergroup_lag_sum{consumergroup="billing"`, "rule_failures"} {
+		if strings.Contains(body, absent) {
+			t.Errorf("with a leader down, %q in\n%s", absent, body)
+		}
+	}
 }

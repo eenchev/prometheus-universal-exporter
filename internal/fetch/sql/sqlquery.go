@@ -23,8 +23,10 @@ import (
 type sqlResult struct {
 	rows    []any
 	columns []string
-	shown   []byte
-	named   map[string]any
+	// types are the columns' types, as the driver names them.
+	types []string
+	shown []byte
+	named map[string]any
 	// size is what the response limit counts of the rows, with those of
 	// the statements before (readSQLRows).
 	size int64
@@ -220,6 +222,12 @@ func (p *sqlPool) statement(ctx context.Context, conn *sql.Conn, col *model.Coll
 	}
 	finish = func() { done(); stop() }
 	result, err = readSQLRows(rows, p.driver.value, sqlMaxRows(col), fetch.ResponseLimit(col), used)
+	if err == nil && p.driver.settle != nil {
+		var changed bool
+		if changed, err = p.driver.settle(stmtCtx, conn, result); err == nil && changed {
+			result.shown, err = json.Marshal(sqlShownRows(result.rows))
+		}
+	}
 	if err != nil {
 		// Ended before done closes the rows.
 		stop()

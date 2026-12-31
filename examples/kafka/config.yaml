@@ -1,7 +1,7 @@
 # A Kafka cluster read with the kafka request type (docs/KAFKA.md), written
 # as kafka_exporter (github.com/danielqsj/kafka_exporter) writes its series:
 # the same names and labels, so its dashboards and alerts read these as
-# they read its own. The type is opt-in; make run builds it in:
+# they read its own, but for the two left out below. The type is opt-in; make run builds it in:
 #
 #   make run EXAMPLE=kafka
 #
@@ -23,6 +23,10 @@
 # the state each group is in; and kafka_scrape_errors, the brokers, groups
 # and partitions a scrape could not ask, whose series are then missing, which
 # kafka_exporter only logs.
+#
+# Two of kafka_exporter's are left out, a group's offset and lag by partition,
+# which are most of the series of a large cluster: take the # off their rules
+# to have them.
 #
 # A cluster of more than 1,000 groups or 10,000 partitions needs the limits
 # below raised, or the cluster split into shards that several exporters read
@@ -121,27 +125,31 @@ collectors:
         expression: if .under_replicated then 1 else 0 end
         labels: *partition
 
-      # One item per partition a group committed an offset of.
-      - name: kafka_consumergroup_current_offset
-        description: Current Offset of a ConsumerGroup at Topic/Partition
-        items: '.groups[] | .topics[] | . as $t | .partitions[] | . + {group: $t.group, topic: $t.topic}'
-        expression: .committed
-        labels: &grouppartition
-          - name: consumergroup
-            expression: .group
-          - name: topic
-            expression: .topic
-          - name: partition
-            expression: .partition | tostring
-
-      - name: kafka_consumergroup_lag
-        description: Current Approximate Lag of a ConsumerGroup at Topic/Partition
-        # kafka_exporter writes -1 for a partition without a committed offset.
-        # One whose newest offset is missing, as when its leader is down, has
-        # no lag to write: -1 would say that nothing is committed.
-        items: '.groups[] | .topics[] | . as $t | .partitions[] | select(.lag != null or .committed < 0) | . + {group: $t.group, topic: $t.topic}'
-        expression: .lag // -1
-        labels: *grouppartition
+      # A group's offset and lag by partition, kafka_exporter's
+      # kafka_consumergroup_current_offset and kafka_consumergroup_lag, are left
+      # out: in a large cluster they are most of the series, and the sums by
+      # topic below say which groups lag. A dashboard or an alert of
+      # kafka_exporter's that reads them needs them: take the # off.
+      # - name: kafka_consumergroup_current_offset
+      #   description: Current Offset of a ConsumerGroup at Topic/Partition
+      #   items: '.groups[] | .topics[] | . as $t | .partitions[] | . + {group: $t.group, topic: $t.topic}'
+      #   expression: .committed
+      #   labels: &grouppartition
+      #     - name: consumergroup
+      #       expression: .group
+      #     - name: topic
+      #       expression: .topic
+      #     - name: partition
+      #       expression: .partition | tostring
+      #
+      # - name: kafka_consumergroup_lag
+      #   description: Current Approximate Lag of a ConsumerGroup at Topic/Partition
+      #   # kafka_exporter writes -1 for a partition without a committed offset.
+      #   # One whose newest offset is missing, as when its leader is down, has
+      #   # no lag to write: -1 would say that nothing is committed.
+      #   items: '.groups[] | .topics[] | . as $t | .partitions[] | select(.lag != null or .committed < 0) | . + {group: $t.group, topic: $t.topic}'
+      #   expression: .lag // -1
+      #   labels: *grouppartition
 
       - name: kafka_consumergroup_current_offset_sum
         description: Current Offset of a ConsumerGroup at Topic for all partitions

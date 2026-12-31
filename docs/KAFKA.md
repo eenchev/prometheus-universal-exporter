@@ -664,10 +664,15 @@ A scrape is bounded by these:
   narrow the patterns, raise the key or split the cluster into
   [shards](#shards). A shard counts its own groups and topics alone.
 - **Series:** the collector's [`limits.max_metrics`](CONFIGURATION.md), 10,000
-  unless set. The example writes two for each partition of each topic that a
-  group reads, so a large cluster reaches this limit first.
+  unless set. The example writes seven for each partition of each topic, so a
+  large cluster reaches this limit first. The rules it has commented out, a
+  group's [offset and lag by partition](#kafka_exporters-series), write two
+  more for each partition of each topic that a group reads: with 3,000 groups
+  that read 5 topics of 20 partitions each, 792,000 series in place of
+  192,000, and an exporter that took 1.4 GB in place of 0.6 GB.
 - **The transform's memory:** `limits.max_expression_memory`, 256 MiB unless
-  set, which a document of several hundred thousand such partitions passes.
+  set, which rules that make an item of each of several hundred thousand
+  partitions, as those two do, pass.
   [Shards](#shards) keep each document small, rather than one exporter large.
 - **`log_dirs`:** each broker lists every replica it holds, of every topic,
   chosen or not, and those answers count in the response limit. Raise the
@@ -719,11 +724,18 @@ kafka_exporter from the document, with the same names and labels:
 - `kafka_topic_partitions`;
 - each partition's offsets, replicas, leader and replication
   (`kafka_topic_partition_*`);
-- each group's offsets, lag and members (`kafka_consumergroup_*`), `-1`
-  for a partition without a committed offset as it writes it. While a
-  partition's leader is down, the lag of a group that has committed to it
-  has no series, for the partition and for the topic: alert on it missing
-  too, or on `kafka_scrape_errors` and the partitions without a leader.
+- each group's offsets and lag by topic (`kafka_consumergroup_current_offset_sum`,
+  `kafka_consumergroup_lag_sum`) and its members. While a partition's leader is
+  down, the lag of a group that has committed to it has no series: alert on it
+  missing too, or on `kafka_scrape_errors` and the partitions without a leader.
+
+It leaves two out, a group's offset and lag by partition,
+`kafka_consumergroup_current_offset` and `kafka_consumergroup_lag`, which are
+most of the series of a large cluster ([Limits](#limits)). Their rules are in
+the file, commented out: take the `#` off for a dashboard or an alert of
+kafka_exporter's that reads them, or to see which partition lags. They write
+`-1` for a partition without a committed offset, as kafka_exporter does, and
+no lag while the partition's leader is down.
 
 It writes four series that kafka_exporter does not:
 
@@ -734,8 +746,8 @@ It writes four series that kafka_exporter does not:
 - `kafka_consumergroup_state`, `1` for the `state` each group is in;
 - `kafka_scrape_errors`, the length of `errors`.
 
-Its dashboards and alerts read them as they read its own, but for a cluster
-in [shards](#shards): a dashboard that picks one `instance` shows only the
+Its dashboards and alerts read them as they read its own, but for the two
+left out and for a cluster in [shards](#shards): a dashboard that picks one `instance` shows only the
 shards that exporter reads. [`dashboards/examples/kafka.json`](../dashboards/README.md#kafka-clusters)
 shows a cluster read either way. Its
 `--topic.filter`, `--topic.exclude`, `--group.filter` and `--group.exclude`

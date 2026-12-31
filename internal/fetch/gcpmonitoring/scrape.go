@@ -189,6 +189,15 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 	for _, t := range doc.Types {
 		doc.SeriesReturned += int64(t.Series)
 	}
+	var text []byte
+	if c.Request.Format == formatStackdriver {
+		var left int
+		text, left = exposition(doc.Series, r.Timestamps)
+		if left > 0 {
+			doc.Dropped += int64(left)
+			doc.Errors = append(doc.Errors, fmt.Sprintf("%d series left out, as their names and labels in stackdriver_exporter's form are another series'; request.format document tells them apart", left))
+		}
+	}
 	sc.k.account.duplicates.Add(doc.Duplicates)
 	sc.k.account.dropped.Add(doc.Dropped)
 	doc.DurationSeconds = time.Since(start).Seconds()
@@ -198,7 +207,7 @@ func (gcpRequester) Fetch(ctx context.Context, target string, c *model.Collector
 		partial = partialText(doc)
 	}
 	if c.Request.Format == formatStackdriver {
-		return textAnswer(exposition(doc.Series, r.Timestamps), target, c, start, partial), nil
+		return textAnswer(text, target, c, start, partial), nil
 	}
 	return jsonAnswer(doc, target, c, start, partial)
 }
@@ -866,6 +875,11 @@ func histogramOf(d *distribution) (*histogram, bool) {
 		return nil, false
 	}
 	h := &histogram{Count: count, Sum: number(count * float64(d.Mean))}
+	if len(d.BucketCounts) == 0 && count > 0 {
+		// A distribution may come without its histogram: its count and mean
+		// alone. Buckets of 0 would put every value past the last bound.
+		bounds = nil
+	}
 	// bucketCounts[0] is the underflow bucket, below the first bound, and
 	// the last the overflow; a list shorter than the buckets leaves the
 	// rest at 0.

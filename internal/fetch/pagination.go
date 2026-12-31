@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -56,7 +57,9 @@ import (
 // scheme, host and port) is refused. The exception is a URL that names the
 // virtual host the request's Host header asks for: it is fetched from the
 // first page's host with that Host (onVirtualHost). A URL that names a page
-// already fetched is also refused, since it would loop. The probe's timeout
+// already fetched is also refused, since it would loop. So is a page
+// of type page or offset that holds the same items as the one before it
+// (repeatedPage): the target did not take param. The probe's timeout
 // covers every page. The response limit applies to each page, to the pages
 // together, and to the merged document.
 
@@ -362,7 +365,7 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 	var firstResponse *HTTPResponse
 	var document any
 	var path []any
-	var items []any
+	var items, before []any
 	total := int64(0)
 	for n := 1; ; n++ {
 		seen[pageURL.String()] = n
@@ -417,8 +420,12 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 		} else {
 			hold.Add(-int64(len(response.Body)))
 		}
+		if err := repeatedPage(p, before, pageItems, n); err != nil {
+			return nil, err
+		}
+		before = pageItems
 		items = append(items, pageItems...)
-		next, err := nextPage(ctx, c, response, page, pageURL, len(pageItems), &offset)
+		next, err := nextPage(ctx, c, response, page, answeredURL(response, pageURL), len(pageItems), &offset)
 		if err != nil {
 			return nil, fmt.Errorf("page %d of request.pagination: %w", n, err)
 		}
@@ -442,7 +449,11 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 	if items == nil {
 		items = []any{}
 	}
-	merged, err := encodePage(setPath(document, path, items))
+	whole := setPath(document, path, items)
+	if placed, _ := getPath(whole, path).([]any); len(placed) != len(items) {
+		return nil, fmt.Errorf("request.pagination.items %q leads to no place on the first page to put the items of the pages after it", p.Items)
+	}
+	merged, err := encodePage(whole)
 	if err != nil {
 		return nil, fmt.Errorf("merging the pages of request.pagination: %w", err)
 	}
@@ -454,6 +465,29 @@ func fetchPages(ctx context.Context, target string, c *model.Collector, override
 	// Content-Length and Content-Encoding described.
 	firstResponse.Headers.Del("Content-Length")
 	return firstResponse, nil
+}
+
+// repeatedPage refuses page n of a type that counts its pages when it holds
+// the same items as the page before it. A target that does not know param
+// answers the first page to every request, and one that is asked past its
+// last page may answer the last again. Merged, their items would be there up
+// to max_pages times, which nothing after this could tell.
+func repeatedPage(p *model.PaginationConfig, before, items []any, n int) error {
+	if p.Type != model.PaginationPage && p.Type != model.PaginationOffset || len(items) == 0 || !reflect.DeepEqual(before, items) {
+		return nil
+	}
+	return fmt.Errorf("page %d of request.pagination holds the same items as page %d: the target does not page by the parameter %q, or answers its last page again past the end; check request.pagination.param, or, for a target that says on a page whether another follows, use type cursor with a next that gives the next page's %s, and null on the last", n, n-1, p.Param, map[bool]string{true: "number", false: "offset"}[p.Type == model.PaginationPage])
+}
+
+// answeredURL is the URL the page asked for at pageURL was read from: where
+// its redirects led, against which its relative links are resolved (RFC
+// 3986, section 5.1.3), or pageURL when they left the target's origin, which
+// a next page must keep.
+func answeredURL(response *HTTPResponse, pageURL *url.URL) *url.URL {
+	if response.Trip != nil && response.Trip.URL != nil && response.Trip.Redirects > 0 && sameOrigin(pageURL, response.Trip.URL) {
+		return response.Trip.URL
+	}
+	return pageURL
 }
 
 // onVirtualHost returns next, a later page not on the first page's origin,

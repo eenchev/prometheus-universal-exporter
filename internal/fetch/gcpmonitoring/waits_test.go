@@ -111,7 +111,7 @@ func TestAUserLabelOfSpecialCharactersIsGroupedByInQuotes(t *testing.T) {
 	if got := strings.Join(calls[len(calls)-1].Query["aggregation.groupByFields"], " "); got != `metadata.user_labels."k8s-app" metadata.user_labels."app.kubernetes.io/name" metadata.user_labels.team` {
 		t.Errorf("groupByFields %s", got)
 	}
-	if text := string(exposition(doc.Series, false)); !strings.Contains(text, `metadata_user_app_kubernetes_io_name="shop"`) || !strings.Contains(text, `metadata_user_k8s_app="web"`) {
+	if text, _ := exposition(doc.Series, false); !strings.Contains(string(text), `metadata_user_app_kubernetes_io_name="shop"`) || !strings.Contains(string(text), `metadata_user_k8s_app="web"`) {
 		t.Errorf("the text:\n%s", text)
 	}
 }

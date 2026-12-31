@@ -118,8 +118,9 @@ func promType(s *series) string {
 // types normalized to one name can give, is left out, and so is one whose
 // labels, normalized, are those of a series written before, which a
 // resource label left out for a metric label's name can give: Prometheus
-// would take the two for one series, and the scrape's check refuses it.
-func exposition(all []series, timestamps bool) []byte {
+// would take the two for one series, and the scrape's check refuses it. left
+// is how many were left out.
+func exposition(all []series, timestamps bool) (text []byte, left int) {
 	type family struct {
 		typ, help string
 		series    []*series
@@ -134,10 +135,12 @@ func exposition(all []series, timestamps bool) []byte {
 			f = &family{typ: typ, help: s.help, of: map[string]bool{}}
 			families[name] = f
 		}
-		if f.typ == typ {
-			f.series = append(f.series, s)
-			f.of[s.Type+" of "+s.ResourceType] = true
+		if f.typ != typ {
+			left++
+			continue
 		}
+		f.series = append(f.series, s)
+		f.of[s.Type+" of "+s.ResourceType] = true
 	}
 	var b fetch.PromText
 	for _, name := range model.SortedKeys(families) {
@@ -157,6 +160,7 @@ func exposition(all []series, timestamps bool) []byte {
 			labels := labelsOf(s)
 			sig := signature(labels)
 			if written[sig] {
+				left++
 				continue
 			}
 			written[sig] = true
@@ -175,7 +179,7 @@ func exposition(all []series, timestamps bool) []byte {
 			b.Sample(name+"_count", labels, s.Distribution.Count, ms)
 		}
 	}
-	return b.Bytes()
+	return b.Bytes(), left
 }
 
 // signature is a series' labels as Prometheus tells series apart: those

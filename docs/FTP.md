@@ -99,7 +99,14 @@ refused beside a `tls` block.
 ## What a scrape does
 
 A scrape uses one control connection: log in, `TYPE I`, `SIZE` and `MDTM`
-for the file, a passive data connection, `RETR`, `QUIT`.
+for the file, a passive data connection, `RETR`, `SIZE` and `MDTM` again,
+`QUIT`.
+
+- A file whose size or modification time moved while it was read, as one
+  that is still being uploaded, may have been read in part. It is read once
+  more, and when it changes again the scrape fails, saying so: upload it
+  under another name and rename it into place. A server that answers neither
+  `SIZE` nor `MDTM` cannot tell, and is not asked again.
 
 - The data connection is always passive (`EPSV`, or `PASV` for a server
   without it). The exporter makes it to the server that the control
@@ -125,7 +132,8 @@ A scrape ends at its deadline, the probe's `timeout` or the scrape
 timeout, and after 30 seconds when it has neither. A file larger than
 `max_response_bytes` fails the scrape as a limit exceeded: by its `SIZE`
 before anything is transferred, and by what was read from a server without
-`SIZE`. Two connections are made for each scrape, and none is kept.
+`SIZE`. Two connections are made for each scrape, a third for a file read again,
+and none is kept.
 
 ## Errors and self-metrics
 
@@ -208,7 +216,9 @@ static target's request block takes `path`, `timeout`, `retry`,
   has no `username`; under TLS send `PBSZ 0` and `PROT P`; send `TYPE I`;
   ask `SIZE` and `MDTM`, whose refusal is no failure; open a passive data
   connection; send `RETR`; read the file to the data connection's end; read
-  the transfer's final reply, which MUST be a 226 or a 250; and send
+  the transfer's final reply, which MUST be a 226 or a 250; ask `SIZE` and
+  `MDTM` again where the server answered one of them, a file whose size or time
+  is another being read once more and refused when it changed again; and send
   `QUIT`, whose reply it MUST NOT wait for longer than a second. A reply of
   several lines MUST end at the line of its code and a blank, or of its
   code alone.

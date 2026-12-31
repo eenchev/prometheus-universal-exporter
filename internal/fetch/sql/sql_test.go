@@ -1111,6 +1111,25 @@ func TestASQLConnectionMadeForARunIsTimed(t *testing.T) {
 	}
 }
 
+// A statement that never ran, as no connection could be made, is recorded
+// with the time spent on trying: a server that never answers shows the whole
+// wait, not a request of no length after it.
+func TestAStatementWithoutAConnectionIsTimed(t *testing.T) {
+	f := newSQLFixture(t)
+	sqlConnectHook.Set(func(context.Context, string, *sqlConnectSpec) (driver.Conn, error) {
+		time.Sleep(20 * time.Millisecond)
+		return nil, errors.New("no route to host")
+	})
+	ctx, trace := fetch.WithRequestTrace(context.Background())
+	if _, err := fetch.FetchCollector(ctx, "127.0.0.1:1", f.collector(t, "db", fetch.SQLDriverPostgres, "q"), fetch.RequestOverrides{}, nil); err == nil {
+		t.Fatal("the scrape went through")
+	}
+	requests := trace.Requests()
+	if len(requests) != 1 || !requests[0].Failed || requests[0].Duration < 20*time.Millisecond {
+		t.Errorf("recorded %+v, want one failed statement of 20 ms", requests)
+	}
+}
+
 // sqlArgsCollector is a postgres collector of args typed as types, not
 // validated.
 func sqlArgsCollector(args, types []string) *model.Collector {

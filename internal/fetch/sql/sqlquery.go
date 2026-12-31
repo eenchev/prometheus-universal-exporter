@@ -36,16 +36,17 @@ type sqlResult struct {
 // order, within ctx.
 func (c *sqlPoolCache) query(ctx context.Context, key sqlPoolKey, col *model.Collector, runs []sqlRun) (*sqlResult, error) {
 	first := runs[0]
+	begun := time.Now()
 	p, err := c.acquire(key, sqlRequest(col).Options)
 	if err != nil {
-		traceSQL(ctx, key, first, false, err)
+		traceUnsentSQL(ctx, key, first, begun, err)
 		return nil, err
 	}
 	sem := p.target.sem
 	if sem != nil {
 		if err := c.wait(ctx, p); err != nil {
 			c.release(p)
-			traceSQL(ctx, key, first, false, err)
+			traceUnsentSQL(ctx, key, first, begun, err)
 			return nil, err
 		}
 		c.makeRoom(ctx, p)
@@ -78,7 +79,7 @@ func (c *sqlPoolCache) query(ctx context.Context, key sqlPoolKey, col *model.Col
 		if err != nil {
 			giveUp()
 			err = sqlDeadline(ctx, "connecting", err)
-			traceSQL(ctx, key, first, false, err)
+			traceUnsentSQL(ctx, key, first, begun, err)
 			return nil, err
 		}
 		dc := sqlConnKey(conn)
@@ -92,7 +93,7 @@ func (c *sqlPoolCache) query(ctx context.Context, key sqlPoolKey, col *model.Col
 		var finish func()
 		var began bool
 		if first.name == "" {
-			traceSQL(ctx, key, first, reused, nil)
+			traceSQL(ctx, key, first, reused)
 			result, finish, err = p.statement(ctx, conn, col, first, 0)
 			began = !sqlBeginFailed(err)
 		} else {
@@ -159,7 +160,7 @@ func (p *sqlPool) statements(ctx context.Context, key sqlPoolKey, conn *sql.Conn
 	total := 0
 	finish = func() {}
 	for i, run := range runs {
-		traceSQL(ctx, key, run, reused || i > 0, nil)
+		traceSQL(ctx, key, run, reused || i > 0)
 		one, end, err := p.statement(ctx, conn, col, run, used)
 		if err != nil {
 			return nil, end, i, fmt.Errorf("request.statements[%d], %s: %w", i, run.name, err)
@@ -415,7 +416,22 @@ func (p *sqlPool) sqlDeadline(ctx context.Context, doing string, err error) erro
 // the database with its placeholders filled, whether the connection was
 // kept from an earlier scrape, and how many values were bound. Neither the
 // values, which come from the probe, nor a credential is shown.
-func traceSQL(ctx context.Context, key sqlPoolKey, run sqlRun, reused bool, err error) {
+func traceSQL(ctx context.Context, key sqlPoolKey, run sqlRun, reused bool) {
+	url, header := tracedSQL(key, run, reused)
+	fetch.TraceRequest(ctx, sqlMethod, url, header, "", false)
+	fetch.TraceFacts(ctx, fetch.BoolFact("sql.connection.reused", reused))
+}
+
+// traceUnsentSQL records, as traceSQL does, a statement that never ran for
+// want of a connection, which failed with err: it takes the time since begun,
+// spent on trying.
+func traceUnsentSQL(ctx context.Context, key sqlPoolKey, run sqlRun, begun time.Time, err error) {
+	url, header := tracedSQL(key, run, false)
+	fetch.TraceUnsent(ctx, sqlMethod, url, header, begun, "error: "+err.Error(), nil, 0)
+}
+
+// tracedSQL is the address and the headers a statement is recorded with.
+func tracedSQL(key sqlPoolKey, run sqlRun, reused bool) (url string, header http.Header) {
 	connection := "new"
 	if reused {
 		connection = "reused"
@@ -424,7 +440,7 @@ func traceSQL(ctx context.Context, key sqlPoolKey, run sqlRun, reused bool, err 
 	if sqlDriverTable[key.base.driver].serviceName {
 		database = key.base.serviceName
 	}
-	header := http.Header{
+	header = http.Header{
 		"Sql-Driver":     {key.base.driver},
 		"Sql-User":       {key.base.username},
 		"Sql-Database":   {database},
@@ -434,10 +450,5 @@ func traceSQL(ctx context.Context, key sqlPoolKey, run sqlRun, reused bool, err 
 	if run.name != "" {
 		header["Sql-Statement"] = []string{run.name}
 	}
-	fetch.TraceRequest(ctx, sqlMethod, fetch.PathURL(key.base.driver, key.address.hostPort, "/"+database), header, "", false)
-	if err != nil {
-		fetch.TraceFailedOutcome(ctx, "error: "+err.Error())
-		return
-	}
-	fetch.TraceFacts(ctx, fetch.BoolFact("sql.connection.reused", reused))
+	return fetch.PathURL(key.base.driver, key.address.hostPort, "/"+database), header
 }

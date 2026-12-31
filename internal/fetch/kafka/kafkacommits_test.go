@@ -368,6 +368,7 @@ func TestAStaticTargetThatLeftStartsItsCommitCountsAgain(t *testing.T) {
 		t.Fatalf("after a commit: %q and %q", a, b)
 	}
 	follow(stays)
+	counts(moves) // a scrape that had begun before it left
 	setOffsets(k, []int32{1}, []kafkatest.Batch{first, kafkatest.CommitBatch(1, 0, false, orders)})
 	follow(stays, moves)
 	if a, b := counts(moves), counts(stays); a != "" || b != "billing/orders=2" {

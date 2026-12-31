@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -22,13 +23,15 @@ import (
 // topic's partitions, and each partition's newest and oldest offsets, its
 // replicas in sync and in all, its leader and whether it is the preferred
 // one, and whether it is under-replicated; each group's committed offset
-// and lag by partition, -1 for a partition it committed none of, and by
-// topic, how far it is past the topic's end, its members and its state. Kafka's own topics and the console consumers'
-// groups are left out, and no rule of it fails. A group's lag in seconds,
-// by topic, is written from the second scrape on.
+// and lag by topic, how far it is past the topic's end, its members and its
+// state. Kafka's own topics and the console consumers' groups are left out,
+// and no rule of it fails. A group's lag in seconds, by topic, is written from
+// the second scrape on. The committed offset and lag by partition, -1 for a
+// partition a group committed none of, are written once their rules'
+// # is taken off, as here.
 func TestTheKafkaExampleWritesKafkaExportersSeries(t *testing.T) {
 	const path = "examples/kafka/config.yaml"
-	cfg, err := config.Load(path)
+	cfg, err := config.Load(kafkaExampleByPartition(t, path))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,4 +137,34 @@ func TestTheKafkaExampleWritesKafkaExportersSeries(t *testing.T) {
 			t.Errorf("with a leader down, %q in\n%s", absent, body)
 		}
 	}
+}
+
+// kafkaExampleByPartition is a copy of the example at path with the # taken
+// off the rules of a group's offset and lag by partition, which the example as
+// it is does not have.
+func kafkaExampleByPartition(t *testing.T, path string) string {
+	t.Helper()
+	shipped, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range shipped.Collectors[0].Metrics {
+		if rule.Name == "kafka_consumergroup_lag" || rule.Name == "kafka_consumergroup_current_offset" {
+			t.Errorf("the example writes %s, a series for each partition of each group, without being asked", rule.Name)
+		}
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	on := false
+	for line := range strings.Lines(string(data)) {
+		on = (on || strings.HasPrefix(line, "      # - name: ")) && strings.HasPrefix(line, "      #")
+		if on {
+			line = "      " + strings.TrimPrefix(strings.TrimPrefix(line, "      #"), " ")
+		}
+		out = append(out, line)
+	}
+	return testutil.WriteIn(t, t.TempDir(), "config.yaml", strings.Join(out, ""))
 }

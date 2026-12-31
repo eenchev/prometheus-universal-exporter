@@ -56,8 +56,7 @@ func (s *kafkaClusters[T]) dropTargets(targets map[string]bool) {
 
 // trim drops the least recently read clusters, never keep, the one being
 // read, while more than kafkaMaxHistories, and one for each static target,
-// are kept, or while over, when
-// set, says what is kept is too much.
+// are kept, or while over, when set, says what is kept is too much.
 func (s *kafkaClusters[T]) trim(keep string, over func() bool) {
 	for len(s.clusters) > kafkaMaxHistories+fetch.StaticTargets() || (over != nil && over()) {
 		oldest, found := fetch.OldestEntry(s.used, func(at time.Time) time.Time { return at }, func(key string, _ time.Time) bool { return key != keep })
@@ -110,15 +109,24 @@ func (k *kafkaTargetsInForce) follow(collectors []model.Collector, targets []mod
 	}
 	k.Lock()
 	defer k.Unlock()
-	gone := map[string]bool{}
+	gone, changed := map[string]bool{}, map[string]bool{}
 	for key := range k.keys {
 		if !now[key] {
-			gone[key] = true
+			gone[key], changed[key] = true, true
+		}
+	}
+	// A scrape that had begun when its target went may have kept its commits
+	// after they were dropped, so those of a target that comes are dropped too.
+	for key := range now {
+		if !k.keys[key] {
+			changed[key] = true
 		}
 	}
 	k.keys = now
 	if len(gone) > 0 {
 		kafkaHistories.dropTargets(gone)
-		kafkaCommitStates.dropTargets(gone)
+	}
+	if len(changed) > 0 {
+		kafkaCommitStates.dropTargets(changed)
 	}
 }

@@ -320,7 +320,7 @@ func (d dashboard) render() []byte {
 // softMax is how far a time series' axis goes at least, by its panel's unit.
 // Without it Grafana draws series that are all 0, as those of errors mostly
 // are, on an axis that ends at 100. Higher values stretch it as before.
-var softMax = map[string]float64{"": 1, "ops": 0.01}
+var softMax = map[string]float64{"": 1, "ops": 0.01, "mps": 0.01}
 
 // render is p at pos, with the id given.
 func (p dashPanel) render(id int, pos gGridPos) gPanel {

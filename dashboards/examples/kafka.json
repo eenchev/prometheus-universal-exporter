@@ -278,7 +278,7 @@
           "refId": "A"
         }
       ],
-      "title": "Consumer groups",
+      "title": "Groups",
       "type": "stat"
     },
     {
@@ -396,7 +396,7 @@
           "refId": "A"
         }
       ],
-      "title": "Shards read",
+      "title": "Shards",
       "type": "stat"
     },
     {
@@ -537,7 +537,7 @@
           },
           "min": 0,
           "noValue": "No topic picked has a series of this.",
-          "unit": "ops"
+          "unit": "mps"
         },
         "overrides": []
       },
@@ -802,7 +802,7 @@
           },
           "min": 0,
           "noValue": "No consumer group picked has a series of this.",
-          "unit": "ops"
+          "unit": "mps"
         },
         "overrides": []
       },

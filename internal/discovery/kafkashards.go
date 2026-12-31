@@ -48,7 +48,7 @@ func CheckKafkaShards(k *model.KafkaShardsConfig) error {
 		if port, _ := strconv.Atoi(strings.TrimPrefix(m[4], ":")); m[4] != "" && (port < 1 || port > 65535) {
 			return fmt.Errorf("kafka_shards.targets[%d] %q has a port that is not from 1 to 65535", i, t)
 		}
-		if slices.ContainsFunc(k.Targets[:i], func(other string) bool { return kafkaBroker(other) == kafkaBroker(t) }) {
+		if slices.ContainsFunc(k.Targets[:i], func(other string) bool { return kafkaListener(other) == kafkaListener(t) }) {
 			return fmt.Errorf("kafka_shards.targets lists %s twice", t)
 		}
 	}
@@ -63,6 +63,12 @@ func kafkaBroker(target string) string {
 		target += ":9092"
 	}
 	return target
+}
+
+// kafkaListener is a broker without the scheme of plaintext, which a target
+// may leave out.
+func kafkaListener(target string) string {
+	return strings.TrimPrefix(kafkaBroker(target), "kafka://")
 }
 
 // RefreshKafkaShards is every shard of k's clusters, with their labels, the

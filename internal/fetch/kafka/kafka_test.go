@@ -344,9 +344,14 @@ func TestAKafkaScrapeGoesOnWithoutABroker(t *testing.T) {
 	if p := doc.Topics[0].Partitions[0]; p.Newest == nil || *p.Newest != 100 {
 		t.Errorf("a partition of broker 1: %s", kafkaJSON(t, p))
 	}
-	// Broker 3 alone lists audit, the group it coordinates.
-	if len(doc.Groups) != 2 || doc.Groups[0].Group != "billing" || doc.Groups[0].Topics[0].Lag == nil {
-		t.Errorf("groups %s", kafkaJSON(t, doc.Groups))
+	// Broker 3 alone lists audit, the group it coordinates. The lag of the
+	// partition it leads is not known, so its topic's is not either: the sum
+	// of the others would read as the group having caught up on it.
+	if len(doc.Groups) != 2 || doc.Groups[0].Group != "billing" {
+		t.Fatalf("groups %s", kafkaJSON(t, doc.Groups))
+	}
+	if orders := doc.Groups[0].Topics[0]; orders.Lag != nil || orders.LagSeconds != nil || orders.Partitions[0].Lag == nil || *orders.Partitions[0].Lag != 10 || orders.Partitions[1].Lag != nil {
+		t.Errorf("billing's lag on orders %s", kafkaJSON(t, orders))
 	}
 	// A target nothing answers at fails the scrape: an address held that
 	// refuses connections, which no other test's socket can take.

@@ -148,14 +148,21 @@ target too; it has no replica set status.
    `compression: zlib`, it offers zlib.
 2. With `username`, it logs in on `auth_source` with `auth_mechanism`
    (`saslStart`, `saslContinue`).
-3. It asks `buildInfo`, `serverStatus` and `replSetGetStatus`.
+3. It asks `buildInfo` and `serverStatus`, and, but of a `mongos`,
+   `replSetGetStatus`.
 4. It asks `listDatabases`, and `dbStats` of each database that
    `databases` chooses.
+   An arbiter, which holds no data, is not asked for them: its `databases`
+   is `[]`.
 5. With `collection_stats` or `index_stats`, it asks `listCollections` of
    each chosen database, and of each collection but views and system
    collections an `aggregate` of `$collStats` with `storageStats`, with
    `collection_stats`, and of `$indexStats`, with `index_stats`.
 6. With `top`, it asks `top`.
+
+A member of a replica set is told that a secondary may answer
+(`$readPreference`, `primaryPreferred`), as drivers tell the server of a
+direct connection, so a secondary is read as a primary is.
 
 Every command goes on the one connection, which is closed when the scrape
 ends, or with `keep_connection` kept, logged in, for the next one ([Kept
@@ -225,12 +232,14 @@ a member that became the primary is told as one.
 With `collection_stats`, `collections` lists each collection of each
 chosen database, with what `$collStats` says of its storage:
 
-- `count` is its documents, `size` their bytes, and `storage_size` the
+- `count` is its documents, `null` for a time series collection, of which
+  the server says none, `size` their bytes, and `storage_size` the
   bytes allocated to it on disk;
 - `indexes` is how many it has, `total_index_size` their bytes, and
   `index_sizes` each one's by name.
 
-Through a `mongos`, a sharded collection's are summed over its shards.
+Through a `mongos`, a sharded collection's are summed over its shards, but
+`indexes`, which each shard has alike.
 
 Views have no storage, and system collections, such as `system.users` or a
 database's `system.profile`, are the server's own, whose stats
@@ -392,6 +401,9 @@ a scrape is labelled `url="mongodb://db1.example.com:27017"` and
   `auth_mechanism: SCRAM-SHA-1`.
 - **`error 13 Unauthorized` among `errors`.** The user lacks a role:
   [The user](#the-user) lists them.
+- **An arbiter's login fails.** An arbiter holds no users, so a server
+  with access control refuses every login to one. Leave arbiters out of the
+  targets; the other members' `repl_set_status` says how each arbiter does.
 - **`repl_set_status` is `null` on a member.** The server is not started
   as a member of a replica set, or is a `mongos`.
 - **A slow scrape with `collection_stats` or `index_stats`.** Each
@@ -445,7 +457,10 @@ outside Go's standard library but `golang.org/x/text`, MUST be opt-in, built onl
   be refused alike.
 - Every command MUST be an OP_MSG (opcode 2013) of flags 0 and one body
   section, the command's document with `$db`, the command's name its first
-  element, and a request ID counted on from 1. Once the server agreed on
+  element, and a request ID counted on from 1. To a server whose `hello`
+  names a `setName`, every command but `hello`, `isMaster`, `saslStart` and
+  `saslContinue` MUST carry `$readPreference` of the mode
+  `primaryPreferred`. Once the server agreed on
   zlib, every command but `hello`, `isMaster`, `saslStart` and
   `saslContinue` MUST be sent as an OP_COMPRESSED (opcode 2012) of that
   OP_MSG, compressor 2, and an OP_COMPRESSED answer MUST be taken: one that
@@ -459,7 +474,7 @@ outside Go's standard library but `golang.org/x/text`, MUST be opt-in, built onl
   and a document that is not BSON MUST fail the scrape as not MongoDB's
   wire protocol.
 - An answer whose `ok` is not 1 MUST be a command error of its `code`,
-  `codeName` and `errmsg`. `ok`, `$clusterTime`, `operationTime`,
+  `codeName` and `errmsg`, one without a `code` too. `ok`, `$clusterTime`, `operationTime`,
   `$gleStats`, `lastCommittedOpTime`, `$configServerState` and
   `$topologyTime` MUST be taken out of every other answer.
 - A scrape MUST ask `hello` on `admin`, on a kept connection too, where no
@@ -478,12 +493,14 @@ outside Go's standard library but `golang.org/x/text`, MUST be opt-in, built onl
   match, a nonce that does not extend the client's, and more than 100,000
   iterations MUST fail the scrape, as MUST a refused login, code 18 naming
   the user and `auth_source`.
-- A scrape MUST then ask `buildInfo`, `serverStatus` and
-  `replSetGetStatus` on `admin`, `listDatabases` with `nameOnly` false, and
+- A scrape MUST then ask `buildInfo`, `serverStatus` and, unless `hello`'s
+  `msg` is `isdbgrid`, a `mongos`'s, `replSetGetStatus` on `admin`,
+  `listDatabases` with `nameOnly` false, unless `hello`'s `arbiterOnly` is
+  true, when `databases` MUST be empty, and
   `dbStats` with `scale` 1 of each database that `databases` chooses, in
   `listDatabases`'s order. With `collection_stats` or `index_stats`, it
   MUST ask `listCollections` with `nameOnly` and a filter of
-  `type: "collection"`, and of each collection whose name does not begin
+  `type: {"$in": ["collection", "timeseries"]}`, and of each collection whose name does not begin
   `system.` an `aggregate` of `$collStats` with `storageStats`, with
   `collection_stats`, and of `$indexStats`, with `index_stats`; with `top`,
   it MUST ask `top` on `admin` last. Each cursor it MUST follow
@@ -519,7 +536,8 @@ outside Go's standard library but `golang.org/x/text`, MUST be opt-in, built onl
   `name`, `size_on_disk`, `empty` and `stats`, `stats` without its `db`),
   `collections` (each `database`, `name`, `count`, `size`,
   `storage_size`, `indexes`, `total_index_size` and `index_sizes`, summed
-  over the documents `$collStats` gives), `indexes` (each `database`,
+  over the documents `$collStats` gives, but `indexes`, the most of
+  theirs, and `count` `null` when none has one), `indexes` (each `database`,
   `collection`, `name`, `accesses`, the sum of `accesses.ops` of the
   documents of the index's name, and `since`, the earliest
   `accesses.since`), `top` (each `database`, `collection` and

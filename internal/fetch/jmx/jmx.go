@@ -77,8 +77,10 @@ const (
 	jmxMaxMBeans     = 10_000
 	jmxMaxDepth      = 16
 	// jmxMaxCollection is how many entries of an array or a map Jolokia is
-	// asked to give at most, as its maxCollectionSize.
-	jmxMaxCollection = 1000
+	// asked to give at most, as its maxCollectionSize. The MBeans a pattern
+	// matches are such a map too, which it cuts without saying so: one more
+	// than jmxMaxMBeans, so that an answer it cut is refused.
+	jmxMaxCollection = jmxMaxMBeans + 1
 )
 
 var jmxFormats = []string{formatDocument, formatJMXExporter}
@@ -152,6 +154,33 @@ func checkObjectName(name string) string {
 		}
 	}
 	return ""
+}
+
+// isPattern says whether name, which checkObjectName takes, is a pattern:
+// it has a * or a ? but one a backslash escapes, as a quoted value may
+// hold, which stands for itself.
+func isPattern(name string) bool {
+	for i := 0; i < len(name); i++ {
+		switch name[i] {
+		case '\\':
+			i++
+		case '*', '?':
+			return true
+		}
+	}
+	return false
+}
+
+// canonicalName is name with its properties sorted, by which two spellings
+// of an ObjectName are the same MBean's.
+func canonicalName(name string) string {
+	domain, properties := parseObjectName(name)
+	list := make([]string, len(properties))
+	for i, p := range properties {
+		list[i] = p.Key + "=" + p.Value
+	}
+	slices.Sort(list)
+	return domain + ":" + strings.Join(list, ",")
 }
 
 // quotedEnd is where the quoted value that begins value ends, after its
@@ -445,7 +474,7 @@ func readJolokia(body []byte, r JMXConfig) (*jmxDocument, error) {
 	seen := map[string]bool{}
 	for i, entry := range r.MBeans {
 		response := responses[i+1]
-		pattern := strings.ContainsAny(entry.MBean, "*?")
+		pattern := isPattern(entry.MBean)
 		if response.Status != 200 {
 			if !pattern || response.Status != http.StatusNotFound {
 				doc.Errors = append(doc.Errors, fmt.Sprintf("the agent answered the read of %s with status %d: %s", entry.MBean, response.Status, fetch.BrokerSaid(response.Error)))
@@ -467,10 +496,11 @@ func readJolokia(body []byte, r JMXConfig) (*jmxDocument, error) {
 			byName[entry.MBean] = attributes
 		}
 		for name, attributes := range byName {
-			if seen[name] {
+			key := canonicalName(name)
+			if seen[key] {
 				continue // read by an entry before, which keeps it
 			}
-			seen[name] = true
+			seen[key] = true
 			if len(doc.MBeans) == jmxMaxMBeans {
 				return nil, fmt.Errorf("the agent answered more than %d MBeans; narrow request.mbeans", jmxMaxMBeans)
 			}

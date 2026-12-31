@@ -421,9 +421,10 @@ type (
 		Group string `json:"group"`
 		Topic string `json:"topic"`
 		// CommittedSum adds the committed offsets up, and Lag the lag of
-		// the partitions that have one, null when none has. LagSeconds is
-		// the longest of the partitions', null while one that lags has none
-		// (kafkalag.go).
+		// the partitions the group committed an offset of, null when there
+		// are none or the newest offset of one is missing. LagSeconds is the
+		// longest of the partitions', null then too and while one that lags
+		// has none (kafkalag.go).
 		CommittedSum int64                    `json:"committed_sum"`
 		Lag          *int64                   `json:"lag"`
 		LagSeconds   *float64                 `json:"lag_seconds"`
@@ -1309,6 +1310,7 @@ func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) erro
 	}
 	read := kafkaNow.Get()()
 	latest := map[kafkaPartitionKey]int64{}
+	unread := map[kafkaPartitionKey]bool{} // no newest offset
 	for i := range doc.Topics {
 		t := &doc.Topics[i]
 		var messages int64
@@ -1329,7 +1331,7 @@ func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) erro
 				latest[key] = n.offset
 			}
 			if p.Newest == nil || p.Oldest == nil {
-				whole = false
+				whole, unread[key] = false, true
 				continue
 			}
 			messages += *p.Newest - *p.Oldest
@@ -1350,7 +1352,7 @@ func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) erro
 			t := &doc.Groups[i].Topics[j]
 			// A topic's lag in seconds is its slowest partition's, unknown
 			// while a partition that lags has none.
-			unknown := false
+			unknown, unasked := false, false
 			for m := range t.Partitions {
 				p := &t.Partitions[m]
 				key := kafkaPartitionKey{t.Topic, p.Partition}
@@ -1360,6 +1362,7 @@ func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) erro
 				}
 				t.CommittedSum += p.Committed
 				if !known {
+					unasked = unasked || unread[key]
 					continue
 				}
 				lag := max(end-p.Committed, 0)
@@ -1383,8 +1386,13 @@ func (k *kafkaCluster) offsets(doc *kafkaDocument, failed func(error) bool) erro
 					t.LagSeconds = p.LagSeconds
 				}
 			}
-			if unknown {
+			if unknown || unasked {
 				t.LagSeconds = nil
+			}
+			// The lag of the other partitions would read as the group having
+			// caught up on one whose leader is down.
+			if unasked {
+				t.Lag = nil
 			}
 		}
 	}

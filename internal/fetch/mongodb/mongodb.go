@@ -335,11 +335,12 @@ type mongoDatabaseDoc struct {
 }
 
 // mongoCollectionDoc is a collection's storage stats, summed over the
-// shards that hold it.
+// shards that hold it, but Indexes, which is how many it has. Count is null for a time series collection, of
+// which the server says no count.
 type mongoCollectionDoc struct {
 	Database       string             `json:"database"`
 	Name           string             `json:"name"`
-	Count          float64            `json:"count"`
+	Count          *float64           `json:"count"`
 	Size           float64            `json:"size"`
 	StorageSize    float64            `json:"storage_size"`
 	Indexes        float64            `json:"indexes"`
@@ -411,7 +412,7 @@ func mongoScrape(conn *mongoConn, r MongoDBConfig) (*mongoDocument, error) {
 	// A command the server refuses is the document's error; one that does
 	// not come back fails the scrape.
 	note := func(err error) error {
-		if codeOf(err) == 0 {
+		if !refused(err) {
 			return err
 		}
 		doc.Errors = append(doc.Errors, unauthorized(err, conn.user))
@@ -429,11 +430,14 @@ func mongoScrape(conn *mongoConn, r MongoDBConfig) (*mongoDocument, error) {
 			return nil, err
 		}
 	}
-	if doc.ReplSetStatus, err = conn.command("admin", bsonDoc{{"replSetGetStatus", 1}}); err != nil {
-		// A server outside a replica set, and mongos, have no status.
-		if code := codeOf(err); code != codeNoReplicationEnabled && code != codeCommandNotFound {
-			if err := note(err); err != nil {
-				return nil, err
+	// mongos, which hello's msg tells, has no status and is not asked, and a
+	// server outside a replica set says that it has none.
+	if conn.hello["msg"] != "isdbgrid" {
+		if doc.ReplSetStatus, err = conn.command("admin", bsonDoc{{"replSetGetStatus", 1}}); err != nil {
+			if code := codeOf(err); code != codeNoReplicationEnabled && code != codeCommandNotFound {
+				if err := note(err); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}
@@ -459,7 +463,9 @@ func mongoChosen(r MongoDBConfig) *regexp.Regexp {
 	if len(r.Databases) == 0 {
 		return nil
 	}
-	return regexp.MustCompile("^(?:" + strings.Join(r.Databases, "|") + ")$")
+	// Each in a group of its own, so that a flag one sets, as (?i), is its
+	// own alone.
+	return regexp.MustCompile("^(?:(?:" + strings.Join(r.Databases, ")|(?:") + "))$")
 }
 
 // top asks top for the time the server spent on each collection of the
@@ -499,11 +505,15 @@ func (c *mongoConn) top(doc *mongoDocument, chosen *regexp.Regexp) error {
 // asks dbStats of each and, with collection_stats or index_stats, of their
 // collections. A database whose dbStats is refused is listed without stats.
 func (c *mongoConn) databases(doc *mongoDocument, r MongoDBConfig, chosen *regexp.Regexp) error {
-	answer, err := c.command("admin", bsonDoc{{"listDatabases", 1}, {"nameOnly", false}})
-	if err != nil {
-		return err
+	var list []any
+	// An arbiter holds no data and refuses to list any, which is no error.
+	if c.hello["arbiterOnly"] != true {
+		answer, err := c.command("admin", bsonDoc{{"listDatabases", 1}, {"nameOnly", false}})
+		if err != nil {
+			return err
+		}
+		list, _ = answer["databases"].([]any)
 	}
-	list, _ := answer["databases"].([]any)
 	doc.Databases = []mongoDatabaseDoc{}
 	for _, item := range list {
 		entry, _ := item.(map[string]any)
@@ -517,8 +527,9 @@ func (c *mongoConn) databases(doc *mongoDocument, r MongoDBConfig, chosen *regex
 		database := mongoDatabaseDoc{Name: name}
 		database.SizeOnDisk, _ = number(entry["sizeOnDisk"])
 		database.Empty, _ = entry["empty"].(bool)
+		var err error
 		if database.Stats, err = c.command(name, bsonDoc{{"dbStats", 1}, {"scale", 1}}); err != nil {
-			if codeOf(err) == 0 {
+			if !refused(err) {
 				return err
 			}
 			doc.Errors = append(doc.Errors, unauthorized(err, c.user))
@@ -538,7 +549,7 @@ func (c *mongoConn) databases(doc *mongoDocument, r MongoDBConfig, chosen *regex
 	read := 0
 	for _, database := range doc.Databases {
 		if err := c.collections(doc, database.Name, r, &read); err != nil {
-			if codeOf(err) == 0 {
+			if !refused(err) {
 				return err
 			}
 			doc.Errors = append(doc.Errors, unauthorized(err, c.user))
@@ -551,7 +562,7 @@ func (c *mongoConn) databases(doc *mongoDocument, r MongoDBConfig, chosen *regex
 // $collStats of each with collection_stats and $indexStats with
 // index_stats; read counts the collections read of every database.
 func (c *mongoConn) collections(doc *mongoDocument, database string, r MongoDBConfig, read *int) error {
-	names, err := c.cursor(database, bsonDoc{{"listCollections", 1}, {"nameOnly", true}, {"filter", bsonDoc{{"type", "collection"}}}}, "$cmd.listCollections")
+	names, err := c.cursor(database, bsonDoc{{"listCollections", 1}, {"nameOnly", true}, {"filter", bsonDoc{{"type", bsonDoc{{"$in", []string{"collection", "timeseries"}}}}}}}, "$cmd.listCollections")
 	if err != nil {
 		return err
 	}
@@ -576,7 +587,7 @@ func (c *mongoConn) collections(doc *mongoDocument, database string, r MongoDBCo
 				continue
 			}
 			if err := ask.read(database, name); err != nil {
-				if codeOf(err) == 0 {
+				if !refused(err) {
 					return err
 				}
 				doc.Errors = append(doc.Errors, unauthorized(err, c.user))
@@ -630,10 +641,18 @@ func (c *mongoConn) collectionStats(doc *mongoDocument) func(database, name stri
 					*to += v
 				}
 			}
-			add(&collection.Count, "count")
+			if v, ok := number(storage["count"]); ok {
+				if collection.Count == nil {
+					collection.Count = new(float64)
+				}
+				*collection.Count += v
+			}
 			add(&collection.Size, "size")
 			add(&collection.StorageSize, "storageSize")
-			add(&collection.Indexes, "nindexes")
+			// Every shard has the collection's indexes, so they are not added up.
+			if v, ok := number(storage["nindexes"]); ok {
+				collection.Indexes = max(collection.Indexes, v)
+			}
 			add(&collection.TotalIndexSize, "totalIndexSize")
 			sizes, _ := storage["indexSizes"].(map[string]any)
 			for index, size := range sizes {

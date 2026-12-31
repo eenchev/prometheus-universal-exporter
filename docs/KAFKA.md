@@ -306,7 +306,10 @@ theirs that is chosen.
   a commit made between the two requests can be, reads as no lag.
 - A partition that the group has committed nothing to has `committed: -1`
   and `lag: null`, and counts in neither sum. A topic's `lag` is `null`
-  when none of its partitions has a lag.
+  when none of its partitions has a lag, and, with its `lag_seconds`, while
+  the newest offset of one that the group has committed to is missing, as
+  when its leader is down: the sum of the others would read as the group
+  having caught up.
 - `lag_seconds` is how long ago the first message that the group has not
   read was written. A topic's is its slowest partition's. See
   [Lag in seconds](#lag-in-seconds).
@@ -662,7 +665,9 @@ done here: see [Limitations](#limitations).
   has no members once its committed offsets expire
   (`offsets.retention.minutes`, a week by default).
 - **`lag` is `null`.** The group has committed no offset of the partition,
-  or its leader could not be asked; the partition's `error` says which.
+  or the partition has no leader that could be asked, which its `offline`
+  or its `error` under `topics` says. A topic's is `null` while one such
+  partition's newest offset is missing.
 
 ## Specification
 
@@ -833,10 +838,12 @@ committed offsets, and MUST send no request that changes the cluster.
     `topics`, the chosen topics it committed offsets of: each `group`,
     `topic`, `committed_sum` (of the offsets of 0 or more), `lag` (`null`
     when no partition has one), `lag_seconds` (the most of its partitions',
-    `null` while a partition with a lag has none), and `partitions`: each
+    `null` while a partition with a lag has none), both `null` while a
+    partition of the topic with a committed offset has no newest or no
+    oldest offset, and `partitions`: each
     `partition`, `committed` (-1 for none), `lag`, `lag_seconds` and
     `error`;
-  - `kafka_version_at_least`, the newest release of `2.2` to `4.2` whose
+  - `kafka_version_at_least`, the newest release of `2.2` to `4.4` whose
     requests, at the versions it raised them to or added them at, the
     target's broker lists in its answer to ApiVersions, with every release
     before it; `"2.1"` when there is none. 3.4 and 4.1 MUST NOT be

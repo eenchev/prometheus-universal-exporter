@@ -44,6 +44,9 @@ type Database struct {
 	Collections map[string]map[string]any
 	// Views are names listCollections lists as views.
 	Views []string
+	// TimeSeries are those of Collections that listCollections lists as
+	// time series collections.
+	TimeSeries []string
 	// Indexes are what $indexStats answers of a collection, by its name:
 	// a document an index, of each shard it is on.
 	Indexes map[string][]map[string]any
@@ -54,6 +57,9 @@ type Database struct {
 type Server struct {
 	mu   sync.Mutex
 	Addr string
+	// Shards is how many shards hold each collection, each answering
+	// $collStats with the collection's stats; one when it is 0.
+	Shards int
 	// Users are the users of database admin and their passwords; with any,
 	// every command but hello, isMaster, buildInfo and the login's needs a
 	// login. Mechanisms are the SCRAM mechanisms they have, both when empty.
@@ -266,15 +272,26 @@ func (s *Server) answer(sess *session, cmd []elem) map[string]any {
 	if s.Refuse[name] {
 		return failure(13, "Unauthorized", fmt.Sprintf("not authorized on %s to execute command { %s: 1 }", db, name))
 	}
+	// A secondary answers these only to who says that it may.
+	if s.Hello["secondary"] == true && args["$readPreference"] == nil && slices.Contains([]string{"listDatabases", "dbStats", "listCollections", "aggregate"}, name) {
+		return failure(13435, "NotPrimaryNoSecondaryOk", "not master and slaveOk=false")
+	}
 	switch name {
 	case "serverStatus":
 		return ok(clone(s.ServerStatus))
 	case "replSetGetStatus":
+		if s.Hello["msg"] == "isdbgrid" {
+			// mongos says so without a code.
+			return map[string]any{"ok": 0.0, "errmsg": "replSetGetStatus is not supported through mongos"}
+		}
 		if s.ReplSet == nil {
 			return failure(76, "NoReplicationEnabled", "not running with --replSet")
 		}
 		return ok(clone(s.ReplSet))
 	case "listDatabases":
+		if s.Hello["arbiterOnly"] == true {
+			return failure(13436, "NotPrimaryOrSecondary", "node is not in primary or recovering state")
+		}
 		list := []any{}
 		for _, d := range s.Databases {
 			list = append(list, map[string]any{"name": d.Name, "sizeOnDisk": d.SizeOnDisk, "empty": d.SizeOnDisk == 0})
@@ -290,26 +307,7 @@ func (s *Server) answer(sess *session, cmd []elem) map[string]any {
 		}
 		return ok(map[string]any{"db": db, "collections": int32(0)})
 	case "listCollections":
-		var names []any
-		for _, d := range s.Databases {
-			if d.Name != db {
-				continue
-			}
-			collections := make([]string, 0, len(d.Collections))
-			for c := range d.Collections {
-				collections = append(collections, c)
-			}
-			sort.Strings(collections)
-			for _, c := range collections {
-				names = append(names, map[string]any{"name": c, "type": "collection"})
-			}
-			if filter, _ := args["filter"].(map[string]any); filter["type"] != "collection" {
-				for _, v := range d.Views {
-					names = append(names, map[string]any{"name": v, "type": "view"})
-				}
-			}
-		}
-		return ok(s.open(sess, db+".$cmd.listCollections", names))
+		return ok(s.open(sess, db+".$cmd.listCollections", s.collections(db, args)))
 	case "aggregate":
 		return s.aggregate(sess, db, args, ok)
 	case "top":
@@ -345,6 +343,40 @@ func (s *Server) answer(sess *session, cmd []elem) map[string]any {
 	return failure(59, "CommandNotFound", "no such command: '"+name+"'")
 }
 
+// collections are the collections and views of db that listCollections
+// lists, by its filter of their type.
+func (s *Server) collections(db string, args map[string]any) []any {
+	var names []any
+	for _, d := range s.Databases {
+		if d.Name != db {
+			continue
+		}
+		collections := make([]string, 0, len(d.Collections))
+		for c := range d.Collections {
+			collections = append(collections, c)
+		}
+		sort.Strings(collections)
+		add := func(name, kind string) {
+			filter, _ := args["filter"].(map[string]any)
+			wanted, _ := filter["type"].(map[string]any)
+			if in, ok := wanted["$in"].([]any); (filter["type"] == nil || filter["type"] == kind) || ok && slices.Contains(in, any(kind)) {
+				names = append(names, map[string]any{"name": name, "type": kind})
+			}
+		}
+		for _, c := range collections {
+			kind := "collection"
+			if slices.Contains(d.TimeSeries, c) {
+				kind = "timeseries"
+			}
+			add(c, kind)
+		}
+		for _, v := range d.Views {
+			add(v, "view")
+		}
+	}
+	return names
+}
+
 // aggregate answers an aggregate of $collStats or $indexStats of a
 // collection.
 func (s *Server) aggregate(sess *session, db string, args map[string]any, ok func(map[string]any) map[string]any) map[string]any {
@@ -365,7 +397,11 @@ func (s *Server) aggregate(sess *session, db string, args map[string]any, ok fun
 			}
 			return ok(s.open(sess, db+"."+collection, indexes))
 		case stage["$collStats"] != nil:
-			return ok(s.open(sess, db+"."+collection, []any{map[string]any{"ns": db + "." + collection, "storageStats": clone(stats)}}))
+			shards := []any{}
+			for range max(s.Shards, 1) {
+				shards = append(shards, map[string]any{"ns": db + "." + collection, "storageStats": clone(stats)})
+			}
+			return ok(s.open(sess, db+"."+collection, shards))
 		default:
 			return failure(40324, "Location40324", "Unrecognized pipeline stage name")
 		}

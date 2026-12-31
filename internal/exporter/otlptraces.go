@@ -274,7 +274,7 @@ func (s tripStages) step(stage, outcome string, mark time.Time, note string) {
 		return
 	}
 	now := time.Now()
-	s.trace.step(stage, outcome, now.Sub(mark), note)
+	s.trace.step(stage, outcome, mark, now.Sub(mark), note)
 	s.spans.step(stage, outcome, mark, now, note)
 }
 

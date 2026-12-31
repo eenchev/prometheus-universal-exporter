@@ -320,11 +320,17 @@ type debugChain struct {
 	Steps   []debugChainStep   `json:"steps"`
 }
 
+// debugStage is a stage of the run. Fetch says it is the one that made the
+// run's requests. StartMS is when it began and DurationMS how long it took,
+// in milliseconds from the run's start, as a request's are.
 type debugStage struct {
-	Stage   string `json:"stage"`
-	Outcome string `json:"outcome"`
-	Took    string `json:"took"`
-	Note    string `json:"note,omitempty"`
+	Stage      string  `json:"stage"`
+	Outcome    string  `json:"outcome"`
+	Took       string  `json:"took"`
+	Note       string  `json:"note,omitempty"`
+	Fetch      bool    `json:"fetch,omitempty"`
+	StartMS    float64 `json:"start_ms"`
+	DurationMS float64 `json:"duration_ms"`
 }
 
 // debugShownRequest and debugShownResponse are a request and the response
@@ -447,8 +453,16 @@ func debugAnswerOf(report *debugReport) debugAnswer {
 	if t.chain != nil {
 		out.Chain = &debugChain{Diagram: chainDiagramNodes(t.chain, chainDiagramOptions{values: true, links: true}), Steps: chainDetails(t.chain, configured)}
 	}
+	requester := p.collector
+	if p.requester != nil {
+		requester = p.requester
+	}
+	fetchStage := fetch.FetchStage(requester)
 	for _, step := range t.steps {
-		out.Stages = append(out.Stages, debugStage{Stage: step.stage, Outcome: step.outcome, Took: shownScrapeDuration(step.took), Note: step.note})
+		out.Stages = append(out.Stages, debugStage{
+			Stage: step.stage, Outcome: step.outcome, Took: shownScrapeDuration(step.took), Note: step.note, Fetch: step.stage == fetchStage,
+			StartMS: milliseconds(step.start.Sub(report.started)), DurationMS: milliseconds(step.took),
+		})
 	}
 	for line := range strings.SplitSeq(strings.TrimRight(t.logs.String(), "\n"), "\n") {
 		if line != "" {

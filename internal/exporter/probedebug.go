@@ -191,6 +191,7 @@ func sentResponse(r *fetch.HTTPResponse) *fetch.HTTPResponse {
 // traceStep is one stage of the trip.
 type traceStep struct {
 	stage, outcome, note string
+	start                time.Time
 	took                 time.Duration
 }
 
@@ -240,13 +241,13 @@ func (w lockedWriter) Write(p []byte) (int, error) {
 }
 
 // step records a stage; t may be nil.
-func (t *probeTrace) step(stage, outcome string, took time.Duration, note string) {
+func (t *probeTrace) step(stage, outcome string, start time.Time, took time.Duration, note string) {
 	if t == nil {
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.steps = append(t.steps, traceStep{stage: stage, outcome: outcome, note: note, took: took})
+	t.steps = append(t.steps, traceStep{stage: stage, outcome: outcome, note: note, start: start, took: took})
 }
 
 // record applies change to the trace under its lock; t may be nil.

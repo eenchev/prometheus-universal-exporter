@@ -255,8 +255,11 @@ function hostIsAddress(url) {
 // which says what the trip waited for when the request before says
 // (wait). A phase the request did not have is never drawn as 0: missing says
 // why it has none (missingPhases). A request that was never sent is a row
-// with no bar. end is where the axis ends, the last moment it shows.
-function waterfallOf(requests) {
+// with no bar. The run's stages follow the requests, each a row. The stage
+// that made the requests is no row of its own beside a single one, whose row
+// carries it (stage); beside several it goes first, as their sum. end is
+// where the axis ends, the last moment it shows.
+function waterfallOf(requests, stages) {
   const rows = [];
   let end = 0, last = null;
   for (const request of requests || []) {
@@ -284,6 +287,14 @@ function waterfallOf(requests) {
     // chain's fan-out sends them, may end in another order than they are
     // listed, so the next gap begins at the latest end so far.
     if (!last || stop >= last.stop) last = { request, stop };
+  }
+  const sent = rows.filter((row) => row.kind === "request" && row.sent);
+  for (const stage of stages || []) {
+    const row = { kind: "stage", stage, start: stage.start_ms, end: stage.start_ms + stage.duration_ms };
+    end = Math.max(end, row.end);
+    if (!stage.fetch || sent.length === 0) rows.push(row);
+    else if (sent.length === 1) sent[0].stage = stage;
+    else rows.unshift(row);
   }
   return { end, rows };
 }

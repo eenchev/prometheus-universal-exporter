@@ -584,7 +584,7 @@ type FollowerStatus struct {
 // (Partial).
 func (a *Allocator) Status() Status {
 	now := a.clock.Now()
-	s := Status{GeneratedAt: now.UTC().Format(time.RFC3339), now: now, showGone: a.showGone}
+	s := Status{GeneratedAt: now.UTC().Format(time.RFC3339), now: now, showGone: a.ui.Load().GoneFor()}
 	a.mu.Lock()
 	ready := a.inputs != nil && !a.stopped
 	s.Peers = a.peersStatusLocked(now)

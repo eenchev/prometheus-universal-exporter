@@ -238,7 +238,8 @@ lists that are not empty in that order, each sorted, or `no changes` when
 none is. Each line MUST also name, as the list after those, the other keys of
 its file whose values differ: `settings changed` with those of
 `denied_targets`, `otlp` (unless its export is off before and after),
-`rate_limits`, `secret_stores` and `web`, and
+`rate_limits`, `secret_stores`, `web.basic_auth`, `web.self_metrics` and
+`web.ui`, and
 `static target settings changed` with those of `concurrency` and
 `interval`. A collector MUST be changed when its fingerprint (§ 42.13)
 differs, which the reload MUST read from those it works out to follow the

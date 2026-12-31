@@ -147,7 +147,7 @@ Last run on 2026-12-21, with axe-core 4.14.1 in Chrome, on exporter commit
 AA, and axe's best practices.
 
 Pages: the exporter's landing page, `/collectors`, the static targets'
-status page, the debug page (`--web.debug=edit`, since then part of
+status page, the debug page (`web.ui.debug: edit`, since then part of
 `/collectors`) before and after a run with
 the OTLP view on, and the Target Allocator's status page. Each at 1440 px
 and 390 px wide, in the light and the dark theme: 24 runs.
@@ -163,7 +163,7 @@ three, all fixed:
 
 The Collectors page was checked again on 2026-12-21, after it took in the
 debug page: its list, a collector, an answer and the playground, at each
-`--web.debug` level and in dangerous mode, in both themes and widths, 60
+`web.ui.debug` level and in dangerous mode, in both themes and widths, 60
 runs. The first run found one, fixed: the *Response* text scrolled at 390 px
 without being a Tab stop (`scrollable-region-focusable`).
 
@@ -185,8 +185,9 @@ What axe could not decide, checked by hand or left for review:
 
 ## Check the pages
 
-1. Run an example with the debug tools on:
-   `make run EXAMPLE=open-meteo PORT=9115 ARGS=--web.debug=edit`.
+1. Run an example, `make run EXAMPLE=open-meteo PORT=9115`, with
+   `web: {ui: {debug: edit}}` in its configuration, which turns the debug
+   tools on.
 2. Run axe-core on each page, in the light and the dark theme, at a desktop
    width (1440 px) and a phone width (390 px), with the tags `wcag2a`,
    `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa` and `best-practice`. Record the

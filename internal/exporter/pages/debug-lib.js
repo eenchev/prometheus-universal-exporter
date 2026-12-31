@@ -40,7 +40,7 @@ function excerptOf(text, type) {
 // does not answer the page with.
 function answerHint(status) {
   if (status === 401 || status === 403 || status === 407) return "; a proxy or a sign-in in front of the exporter may have refused it, or web.basic_auth asks for a password the browser does not have";
-  if (status === 404) return "; the exporter serves this only with --web.debug on, under the address the page was opened at";
+  if (status === 404) return "; the exporter serves this only with web.ui.debug on, under the address the page was opened at";
   if (status === 502 || status === 503 || status === 504) return "; a proxy in front of the exporter may not have reached it";
   return "";
 }

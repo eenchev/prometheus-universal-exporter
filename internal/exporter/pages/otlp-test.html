@@ -31,7 +31,7 @@ pre.error { color: var(--bad); }
 {{- if .Full}}
 <p data-help>Each button sends one empty export to the endpoint otlp configures for its signal, with its headers, TLS, compression and timeout, once, without retrying. It counts in none of the export's self-metrics and changes nothing the status page shows.</p>
 {{- else}}
-<p class="note" id="otlp-test-unavailable">Testing the endpoint sends it a request and shows what it answers, so it needs <code>--web.debug=full</code>.</p>
+<p class="note" id="otlp-test-unavailable">Testing the endpoint sends it a request and shows what it answers, so it needs <code>web.ui.debug: full</code>.</p>
 {{- end}}
 <div class="otlp-test">
 <button type="button" class="secondary" id="otlp-test-metrics" data-signal="metrics"{{if not .Full}} disabled{{end}}>Test the metrics endpoint</button>
@@ -57,7 +57,7 @@ pre.error { color: var(--bad); }
 @@debugLib@@
 @@pagekit.LateScript@@const $ = (id) => document.getElementById(id);
 // The endpoint test: one empty export to the endpoint otlp configures, at
-// --web.debug=full. One test at a time: the buttons are disabled while one
+// web.ui.debug: full. One test at a time: the buttons are disabled while one
 // is in progress, and the server refuses a second.
 for (const button of document.querySelectorAll(".otlp-test button")) {
   button.addEventListener("click", async () => {

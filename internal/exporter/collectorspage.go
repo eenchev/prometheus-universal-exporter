@@ -27,7 +27,7 @@ import (
 // configuration is used by the exporter itself. The page says it is there,
 // never what it is.
 //
-// --web.debug adds its tools to the same page, and none of them, nor their
+// web.ui.debug adds its tools to the same page, and none of them, nor their
 // script, is in it with debugging off:
 //
 //   - at edit, the collector's YAML, the playground (a collector written on
@@ -81,10 +81,10 @@ type collectorsPage struct {
 	// BasicAuth is whether the exporter asks for web.basic_auth, which the
 	// probe's Copy as says to give.
 	BasicAuth bool
-	// Debug is --web.debug at edit or full, and Full at full, which offers
+	// Debug is web.ui.debug at edit or full, and Full at full, which offers
 	// a debug run of a probe and of a static target's scrape.
 	Debug, Full bool
-	// Dangerous is --web.debug=dangerous: the playground runs Python, names
+	// Dangerous is web.ui.debug: dangerous: the playground runs Python, names
 	// the server's files and probes a target with its own request.
 	Dangerous bool
 	// Example and ExampleBody are what the playground starts with.
@@ -233,7 +233,7 @@ func (s *Server) collectorsHandler(w http.ResponseWriter, r *http.Request) {
 	start, most := s.pageTimeouts()
 	page := collectorsPage{
 		Chrome: s.chromeFor(pageCollectors), ProbeTimeoutSeconds: start, MaxTimeoutSeconds: most, FromAllocator: s.configSourceOf(),
-		Debug: s.debug != DebugOff, Full: s.debug >= DebugFull, Dangerous: s.playgroundUnbound(),
+		Debug: s.debugLevel() != DebugOff, Full: s.debugLevel() >= DebugFull, Dangerous: s.playgroundUnbound(),
 		Forms: collectorForms{Collectors: map[string]collectorForm{}},
 	}
 	// The collectors and the static targets in force, read together, as a
@@ -293,7 +293,7 @@ func (s *Server) showChosen(page *collectorsPage, c *model.Collector) bool {
 	return true
 }
 
-// addDebugTools adds what --web.debug puts on the collectors page: the
+// addDebugTools adds what web.ui.debug puts on the collectors page: the
 // playground, and at full the static targets of the collector chosen.
 func (s *Server) addDebugTools(r *http.Request, page *collectorsPage, followed *followedConfig) {
 	page.Example, page.ExampleBody = debugExample, debugExampleBody

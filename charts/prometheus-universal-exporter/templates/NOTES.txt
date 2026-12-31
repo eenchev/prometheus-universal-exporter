@@ -29,13 +29,21 @@ or give them to the target allocator (allocator.enabled), which splits them
 over the replicas.
 {{- end }}
 {{- end }}
-{{- if eq (include "prometheus-universal-exporter.debug" .) "dangerous" }}
+{{- $ui := dict }}
+{{- if .Values.config.enabled }}
+{{- $web := get (get (.Values.config.data | default dict) "config.yaml" | default "" | toString | fromYaml) "web" }}
+{{- if kindIs "map" $web }}
+{{- $ui = get $web "ui" }}
+{{- end }}
+{{- end }}
+{{- if and (kindIs "map" $ui) (eq (toString (get $ui "debug")) "dangerous") }}
 
-WARNING: server.debug is dangerous. The Collectors page's playground runs Python
-and reads the pod's files, its mounted secrets among them, with the
-exporter's permissions, and makes its own requests to any target it names.
-Anyone who can open the page can do the same. Set it back once the collector
-is fixed; never leave it so in a shared deployment.
+WARNING: web.ui.debug of the configuration is dangerous. In a pod that starts
+with it the Collectors page's playground runs Python and reads the pod's files,
+its mounted secrets among them, with the exporter's permissions, and makes its
+own requests to any target it names. Anyone who can open the page can do the
+same. Set it back once the collector is fixed; never leave it so in a shared
+deployment.
 {{- end }}
 {{- $scaling := .Values.autoscaling }}
 {{- if $scaling.enabled }}

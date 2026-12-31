@@ -60,11 +60,15 @@ spec:
                alone. */}}
         {{- /* In allocator mode the configuration reaches the pods from
                the allocator, without a restart, so it is left out. */}}
+        {{- /* With server.configWatchInterval the pods reload the
+               configuration's web.ui in place, so a change of it alone does
+               not roll them; see configChecksum. */}}
+        {{- $watches := include "prometheus-universal-exporter.watches" (include "prometheus-universal-exporter.configWatchInterval" .) -}}
         {{- $podAnnotations := deepCopy (.Values.podAnnotations | default dict) -}}
         {{- if $allocator -}}
         {{- $_ := set $podAnnotations "checksum/config" (include (print $.Template.BasePath "/sshknownhosts.yaml") . | trim | sha256sum) -}}
         {{- else -}}
-        {{- $_ := set $podAnnotations "checksum/config" (print (include (print $.Template.BasePath "/configmap.yaml") .) (include (print $.Template.BasePath "/statictargetsconfigmap.yaml") . | trim) (include (print $.Template.BasePath "/sshknownhosts.yaml") . | trim) | sha256sum) -}}
+        {{- $_ := set $podAnnotations "checksum/config" (print (include "prometheus-universal-exporter.configChecksum" (list . $watches)) (include (print $.Template.BasePath "/statictargetsconfigmap.yaml") . | trim) (include (print $.Template.BasePath "/sshknownhosts.yaml") . | trim) | sha256sum) -}}
         {{- end -}}
         {{- include "prometheus-universal-exporter.metadataAnnotations" (list . $podAnnotations) | nindent 8 }}
     spec:
@@ -159,14 +163,8 @@ spec:
             {{- if .Values.server.enableLifecycle }}
             - --web.enable-lifecycle
             {{- end }}
-            {{- with (include "prometheus-universal-exporter.debug" .) }}
-            - {{ printf "--web.debug=%s" . | quote }}
-            {{- end }}
             {{- with (include "prometheus-universal-exporter.gzipLevel" .) }}
             - {{ printf "--web.gzip-level=%s" . | quote }}
-            {{- end }}
-            {{- with (include "prometheus-universal-exporter.statusRefresh" .) }}
-            - {{ printf "--web.status-refresh=%s" . | quote }}
             {{- end }}
             {{- with (include "prometheus-universal-exporter.allowedHosts" .) }}
             - {{ printf "--web.allowed-hosts=%s" . | quote }}

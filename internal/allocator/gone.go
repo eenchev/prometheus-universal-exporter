@@ -9,19 +9,12 @@ import (
 )
 
 // The status page's diagram goes on drawing an exporter or an allocator
-// instance for Options.ShowGone after this instance let go of it, so that
+// instance for web.ui.show_gone after this instance let go of it, so that
 // someone who comes to look at a gap sees what was there. What has gone is
 // for the diagram alone: it is no member and no peer, and it counts in no
 // list, share, choice of a leader or metric, nor is it in the status as JSON.
 // Each instance remembers what it saw go itself, and nothing across a
 // restart.
-
-// DefaultShowGone is how long the diagram draws what has gone by default, and
-// MaxShowGone the longest it can be told to.
-const (
-	DefaultShowGone = time.Hour
-	MaxShowGone     = 24 * time.Hour
-)
 
 // goneKept bounds the exporters, and the allocator instances, remembered as
 // gone, the first gone being forgotten first: a heartbeat may name any
@@ -31,7 +24,7 @@ const goneKept = 1000
 // goneInstance is an exporter or an allocator instance that has gone. ID is
 // the member's, or the allocator instance's process's. Heard is when it was
 // last heard from, and At when this instance let go of it, from which
-// Options.ShowGone runs. Stopped says that it stopped on purpose, drawn grey:
+// web.ui.show_gone runs. Stopped says that it stopped on purpose, drawn grey:
 // it said that it was shutting down or, Left, an allocator instance left the
 // addresses of --peers while it still answered, as a pod does that is deleted
 // before the next check hears it shutting down. Any other is lost, as after a
@@ -92,7 +85,7 @@ func noteGone[K comparable](gone map[K]goneInstance, key K, g goneInstance, keep
 // a.mu.
 func (a *Allocator) forgetMember(name string, m *member, now time.Time) {
 	g := goneInstance{ID: name, Address: m.advertise, Stopped: m.shuttingDown, Heard: m.lastSeen, At: now}
-	noteGone(a.goneMembers, name, g, a.showGone)
+	noteGone(a.goneMembers, name, g, a.ui.Load().GoneFor())
 	delete(a.members, name)
 	delete(a.refusals, name)
 }
@@ -109,11 +102,11 @@ func (p *peers) noteGonePeers(known map[netip.AddrPort]*peerState, now time.Time
 			continue
 		}
 		g := goneInstance{ID: st.answer.ID, Address: addr.String(), Stopped: st.shutting || st.fails == 0, Left: !st.shutting, Heard: st.answered, At: now}
-		noteGone(p.gone, addr, g, p.a.showGone)
+		noteGone(p.gone, addr, g, p.a.ui.Load().GoneFor())
 	}
 }
 
-// goneLocked is what has gone in the last Options.ShowGone. One that came back under
+// goneLocked is what has gone in the last web.ui.show_gone. One that came back under
 // another name is not among it: a live member at the address of a gone one,
 // or an allocator instance whose process answers at another address. Called
 // under a.mu.
@@ -125,7 +118,7 @@ func (a *Allocator) goneLocked(now time.Time) goneStatus {
 			at[m.advertise] = true
 		}
 	}
-	out.Members = goneList(a.goneMembers, now, a.showGone, func(g goneInstance) bool { return at[g.Address] })
+	out.Members = goneList(a.goneMembers, now, a.ui.Load().GoneFor(), func(g goneInstance) bool { return at[g.Address] })
 	if p := a.peers; p != nil {
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -135,7 +128,7 @@ func (a *Allocator) goneLocked(now time.Time) goneStatus {
 				ids[st.answer.ID] = true
 			}
 		}
-		out.Peers = goneList(p.gone, now, a.showGone, func(g goneInstance) bool { return ids[g.ID] })
+		out.Peers = goneList(p.gone, now, a.ui.Load().GoneFor(), func(g goneInstance) bool { return ids[g.ID] })
 	}
 	return out
 }

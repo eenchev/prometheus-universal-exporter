@@ -744,7 +744,7 @@ names:
 
 A debug run of a scoping project reads, and is billed for, every type of its
 scope. On the [Collectors page](DEBUGGING.md#debugging-on-the-collectors-page),
-at `--web.debug=full`, *Metric type to debug alone* reads one: write
+at `web.ui.debug: full`, *Metric type to debug alone* reads one: write
 the type, such as `compute.googleapis.com/instance/cpu/utilization`, or with
 `promql` a query's name or place (`promql[0]`). Nothing else is read, and a
 prefix's listing only when none is kept. A type no entry reads, one that is

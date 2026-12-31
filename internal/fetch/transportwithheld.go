@@ -28,7 +28,7 @@ import (
 // operator's (model.WithOperatorDetail), and the caller sees it with each
 // of them withheld (model.WithheldMark). The address the connection went
 // to, which the caller named, stays. The log, a debug report and, with
-// --web.debug=full, the status page have the whole text.
+// web.ui.debug: full, the status page have the whole text.
 //
 // The addresses are read from the errors' types, as SameFetchFailure reads
 // them, and from the texts only in the forms those packages write.

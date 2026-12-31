@@ -118,7 +118,7 @@ type landingPage struct {
 	// SelfMetricsHref and StaticTargetsHref are the paths as relative links.
 	SelfMetricsHref, StaticTargetsHref string
 	Lifecycle                          bool
-	// Debug says the collectors page has the debug tools, --web.debug at
+	// Debug says the collectors page has the debug tools, web.ui.debug at
 	// edit or full.
 	Debug                bool
 	Collectors           int
@@ -228,7 +228,7 @@ func (s *Server) landingHandler(w http.ResponseWriter, _ *http.Request) {
 		SelfMetricsHref:   relativeLink(s.selfMetricsEndpoint()),
 		StaticTargetsHref: relativeLink(s.staticTargetsEndpoint()),
 		Lifecycle:         s.lifecycle,
-		Debug:             s.debug != DebugOff,
+		Debug:             s.debugLevel() != DebugOff,
 		Collectors:        len(cfg.Collectors),
 		StaticTargetsPath: s.staticTargetsEndpoint(),
 		StatusPath:        s.staticTargetsStatusEndpoint(),

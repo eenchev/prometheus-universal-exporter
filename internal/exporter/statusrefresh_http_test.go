@@ -88,10 +88,10 @@ func TestTheStatusPageHasRefreshControls(t *testing.T) {
 	requireContains(t, page, `<p class="meta" id="as-of">As of <time datetime="`)
 }
 
-// --web.status-refresh is the interval a URL without ?refresh= has, chosen
+// web.ui.status_refresh is the interval a URL without ?refresh= has, chosen
 // in the selector and reloading the page through a meta refresh when
 // JavaScript is off.
-func TestTheStatusPageAutoRefreshDefaultsToTheFlag(t *testing.T) {
+func TestTheStatusPageAutoRefreshDefaultsToTheConfiguration(t *testing.T) {
 	server := newStaticServer(t, weatherConfig(), nil)
 	server.SetStatusRefresh(30 * time.Second)
 	page := getPage(t, server, "/static-targets/status")
@@ -102,10 +102,10 @@ func TestTheStatusPageAutoRefreshDefaultsToTheFlag(t *testing.T) {
 	requireContains(t, page, `<noscript><meta http-equiv="refresh" content="30"></noscript>`)
 }
 
-// ?refresh= chooses the interval over the flag's, off among them; a value
+// ?refresh= chooses the interval over the configuration's, off among them; a value
 // under 30s, an old link's ?refresh=5s among them, refreshes every 30s; one
 // that is no auto-refresh — not positive, above a day, not a duration — is
-// ignored and the flag's applies; one of none of Grafana's choices is put
+// ignored and the configuration's applies; one of none of Grafana's choices is put
 // among them in its place.
 func TestTheStatusPageReadsTheRefreshParameter(t *testing.T) {
 	server := newStaticServer(t, weatherConfig(), nil)

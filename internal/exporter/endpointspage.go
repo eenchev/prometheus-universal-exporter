@@ -17,7 +17,7 @@ type endpointsPage struct {
 	SelfMetricsPath, SelfMetricsHref     string
 	StaticTargetsPath, StaticTargetsHref string
 	StatusPath, StatusHref               string
-	// Lifecycle is --web.enable-lifecycle, and Debug --web.debug at edit
+	// Lifecycle is --web.enable-lifecycle, and Debug web.ui.debug at edit
 	// or full.
 	Lifecycle, Debug bool
 }
@@ -32,6 +32,6 @@ func (s *Server) endpointsHandler(w http.ResponseWriter, _ *http.Request) {
 		SelfMetricsPath: s.selfMetricsEndpoint(), SelfMetricsHref: relativeLink(s.selfMetricsEndpoint()),
 		StaticTargetsPath: s.staticTargetsEndpoint(), StaticTargetsHref: relativeLink(s.staticTargetsEndpoint()),
 		StatusPath: s.staticTargetsStatusEndpoint(), StatusHref: relativeLink(s.staticTargetsStatusEndpoint()),
-		Lifecycle: s.lifecycle, Debug: s.debug != DebugOff,
+		Lifecycle: s.lifecycle, Debug: s.debugLevel() != DebugOff,
 	})
 }

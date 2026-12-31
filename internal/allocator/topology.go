@@ -33,7 +33,7 @@ import (
 // and the probe targets routed to it, and its share of their weight, red
 // for an overloaded member (memberShare). The members
 // table, the peers table and the spread's table say the same in text. Below
-// them, a column draws what has gone in the last Options.ShowGone (gone.go),
+// them, a column draws what has gone in the last web.ui.show_gone (gone.go),
 // at most goneMost of each, grey when it stopped on purpose and red when it
 // was lost. No table has those: the diagram's label names them.
 

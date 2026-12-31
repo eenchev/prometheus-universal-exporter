@@ -324,7 +324,6 @@ Provide clear CLI flags, for example:
 --python.idle-timeout=2m
 --runtime.memory-limit-ratio=0
 --web.enable-lifecycle
---web.debug=off
 --web.shutdown-timeout=15s
 --web.shutdown-delay=0s
 --version

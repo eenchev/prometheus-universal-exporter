@@ -34,10 +34,11 @@ type Server struct {
 	// staticTargetsPath is where the static targets are served; staticResults
 	// is each target's latest result, by name (staticstore.go).
 	staticTargetsPath string
-	// debug is the level of --web.debug (debuglevel.go); debugSlots bounds
+	// dangerous is what web.ui.debug: dangerous needs besides the
+	// configuration (uiconfig.go); debugSlots bounds
 	// the Collectors page's runs in progress (debugpage.go), and debugRunCounts
 	// counts every run of the debug engine.
-	debug      DebugLevel
+	dangerous  dangerousGate
 	debugSlots chan struct{}
 	// debugSeries holds the series of the page's runs beyond the first page
 	// their answers carry (debugseries.go).
@@ -53,9 +54,6 @@ type Server struct {
 	// Collectors page's tests wrap to see whose request block every run makes,
 	// since the playground's must make none (debugpage.go).
 	fetchCollector func(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, forwarded http.Header) (*fetch.HTTPResponse, error)
-	// statusRefresh is the status page's auto-refresh when its URL does
-	// not say, --web.status-refresh, 0 for off (statusrefresh.go).
-	statusRefresh  time.Duration
 	debugRunCounts debugRuns
 	staticMu       sync.Mutex
 	staticResults  map[string]*storedResult
@@ -183,7 +181,7 @@ type Server struct {
 // NewServer returns a server using the configuration m holds and running
 // Python scripts with the interpreter at p.
 func NewServer(m *config.Manager, p string, l *slog.Logger) *Server {
-	s := &Server{manager: m, pythonPath: p, logger: l, stats: map[string]*serverStats{}, otlpPending: map[string]*otlpBatch{}, cache: newResponseCache(), requests: newRequestTracker(), flights: newProbeFlights(), recent: newRecentProbes(), trips: newTripLimiter(), backoffs: newFailureBackoffs(), otlp: &otlpStatus{}, otlpTraces: &otlpTraces{}, otlpStarts: newOTLPStartTimes(), failures: newFailureLog(), fingerprints: &fingerprintMemo{}, timeoutOffset: DefaultTimeoutOffset, defaultProbeTimeout: DefaultProbeTimeout, maxProbeTimeout: DefaultMaxProbeTimeout, answerWriteTimeout: AnswerWriteTimeout, compression: newAnswerCompression(DefaultGzipLevel), fetchCollector: fetch.FetchCollector}
+	s := &Server{manager: m, pythonPath: p, logger: l, stats: map[string]*serverStats{}, otlpPending: map[string]*otlpBatch{}, cache: newResponseCache(), requests: newRequestTracker(), flights: newProbeFlights(), recent: newRecentProbes(), trips: newTripLimiter(), backoffs: newFailureBackoffs(), otlp: &otlpStatus{}, otlpTraces: &otlpTraces{}, otlpStarts: newOTLPStartTimes(), failures: newFailureLog(), fingerprints: &fingerprintMemo{}, timeoutOffset: DefaultTimeoutOffset, defaultProbeTimeout: DefaultProbeTimeout, maxProbeTimeout: DefaultMaxProbeTimeout, answerWriteTimeout: AnswerWriteTimeout, compression: newAnswerCompression(DefaultGzipLevel), debugSlots: make(chan struct{}, debugMaxConcurrent), fetchCollector: fetch.FetchCollector}
 	s.cache.full = func(collector string, most int64) {
 		l.Warn("the response cache is full: results are dropped before their cache.ttl and stale_if_error run out, first those of the collector that holds the most; a shorter ttl or a smaller limits.max_cache_entries keeps fewer, and a higher memory limit gives the cache more room",
 			"collector", collector, "cache_max_bytes", most)
@@ -218,6 +216,9 @@ func NewServer(m *config.Manager, p string, l *slog.Logger) *Server {
 	// The OTLP export loops wait by the intervals of the configuration in
 	// force, the one a reload put in force included.
 	m.OnInstall(s.installs.installed)
+	// The debugging the exporter starts with, and what a reload makes of it.
+	s.followUI()
+	m.OnInstall(s.followUI)
 	// What a reload changed, which it logs, is told by the same fingerprints
 	// (keptFingerprint).
 	m.SetFingerprint(s.keptFingerprint)
@@ -345,10 +346,12 @@ func (s *Server) statsFoundLocked(generation uint64, name string) *serverStats {
 
 // Handler routes the exporter's endpoints: the landing page at /, the
 // collectors page at /collectors, /probe, the self-metrics path, the static
-// targets path and its status page, /health, /ready and /-/reload. With
-// --web.debug on, it also routes /debug/run, /debug/decode,
-// /debug/series, /debug/collector, the OTLP endpoint test's page /debug/otlp and
-// /debug/otlp-test.
+// targets path and its status page, /health, /ready and /-/reload, and the
+// debug tools': /debug/run, /debug/decode, /debug/series, /debug/collector,
+// the OTLP endpoint test's page /debug/otlp and /debug/otlp-test. The pages
+// are not found while web.ui.enabled is false, nor the debug tools while
+// web.ui.debug is off: each request asks the configuration in force
+// (uiconfig.go), so a reload switches them.
 // Whatever answers, its client has AnswerWriteTimeout to read the answer
 // (middleware.go).
 func (s *Server) Handler() http.Handler {
@@ -378,24 +381,20 @@ func (s *Server) Handler() http.Handler {
 	// The pages are gzipped for a browser that asks, and counted in no
 	// answer metric: they are no scrape's. Uncompressed, the status page
 	// of 20,000 static targets is 22 MB, sent again at every refresh.
-	mux.HandleFunc(s.staticTargetsStatusEndpoint(), s.compression.wrap(nil, browsable(anyRequest, s.staticTargetsStatusHandler)))
+	mux.HandleFunc(s.staticTargetsStatusEndpoint(), s.uiPage(s.compression.wrap(nil, browsable(anyRequest, s.staticTargetsStatusHandler))))
 	mux.HandleFunc("/probe", s.compression.wrap(&s.answers[answerProbe], protected(s.probeHandler)))
 	mux.HandleFunc("/-/reload", protected(s.reloadHandler))
 	// Only / itself: any other unknown path is still a 404.
-	mux.HandleFunc("GET /{$}", s.compression.wrap(nil, browsable(anyRequest, s.landingHandler)))
-	mux.HandleFunc("GET "+pageCollectors, s.compression.wrap(nil, browsable(withoutTarget, s.collectorsHandler)))
-	mux.HandleFunc("GET "+pageEndpoints, s.compression.wrap(nil, browsable(anyRequest, s.endpointsHandler)))
-	// With --web.debug off the debug tools' paths are not found, as any
-	// other path the exporter does not serve.
-	if s.debug != DebugOff {
-		// A run's report can be megabytes, so it is gzipped too.
-		mux.HandleFunc(debugRunPath, s.compression.wrap(nil, protected(s.debugRunHandler)))
-		mux.HandleFunc(debugDecodePath, s.compression.wrap(nil, protected(s.debugDecodeHandler)))
-		mux.HandleFunc(debugSeriesPath, s.compression.wrap(nil, protected(s.debugSeriesHandler)))
-		mux.HandleFunc(debugCollectorPath, protected(s.debugCollectorHandler))
-		mux.HandleFunc(debugOTLPTestPath, protected(s.debugOTLPTestHandler))
-		mux.HandleFunc("GET "+debugOTLPPagePath, s.compression.wrap(nil, protected(s.otlpTestPageHandler)))
-	}
+	mux.HandleFunc("GET /{$}", s.uiPage(s.compression.wrap(nil, browsable(anyRequest, s.landingHandler))))
+	mux.HandleFunc("GET "+pageCollectors, s.uiPage(s.compression.wrap(nil, browsable(withoutTarget, s.collectorsHandler))))
+	mux.HandleFunc("GET "+pageEndpoints, s.uiPage(s.compression.wrap(nil, browsable(anyRequest, s.endpointsHandler))))
+	// A run's report can be megabytes, so it is gzipped too.
+	mux.HandleFunc(debugRunPath, s.debugTool(s.compression.wrap(nil, protected(s.debugRunHandler))))
+	mux.HandleFunc(debugDecodePath, s.debugTool(s.compression.wrap(nil, protected(s.debugDecodeHandler))))
+	mux.HandleFunc(debugSeriesPath, s.debugTool(s.compression.wrap(nil, protected(s.debugSeriesHandler))))
+	mux.HandleFunc(debugCollectorPath, s.debugTool(protected(s.debugCollectorHandler)))
+	mux.HandleFunc(debugOTLPTestPath, s.debugTool(protected(s.debugOTLPTestHandler)))
+	mux.HandleFunc("GET "+debugOTLPPagePath, s.debugTool(s.compression.wrap(nil, protected(s.otlpTestPageHandler))))
 	return s.countInProgress(s.writeBounded(mux))
 }
 
@@ -1051,7 +1050,7 @@ func (s *Server) probeTrip(ctx context.Context, p upstreamProbe) (answered *prob
 		return refused
 	case result.failed():
 		// What is for the operator alone, such as a remote command's
-		// stderr, stays in the log, and with --web.debug=full the debug
+		// stderr, stays in the log, and with web.ui.debug: full the debug
 		// report and the status page.
 		http.Error(out, fmt.Sprintf("collector %s %s failed: %s", name, result.stage, model.CallerText(result.err)), http.StatusBadGateway)
 		failure := out.result(false)

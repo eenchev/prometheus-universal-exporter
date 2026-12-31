@@ -77,7 +77,7 @@ func validate(c *model.Config, options loadOptions) error {
 			c.Warnings[j] = defaultsNoted(c.Warnings[j], x)
 		}
 	}
-	errs = append(errs, fetch.ValidateHostRateLimits(c.RateLimits), validateWebAuthSettings(c, namedFilesUnread), validateSelfMetricTypes(c.Web.SelfMetrics.Groups.Types), validateOTLP(&c.OTLP, options))
+	errs = append(errs, fetch.ValidateHostRateLimits(c.RateLimits), validateWebAuthSettings(c, namedFilesUnread), validateSelfMetricTypes(c.Web.SelfMetrics.Groups.Types), validateWebUI(&c.Web.UI), validateOTLP(&c.OTLP, options))
 	errs = append(errs, validateSecretStores(c))
 	if err := model.JoinProblems(errs...); err != nil {
 		return err

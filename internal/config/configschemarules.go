@@ -471,6 +471,11 @@ func otlpWebAndConnectionSchemaRules() map[string]map[string]any {
 		"otlp.endpoint":                                      {"description": "OTLP/HTTP metrics endpoint, such as http://otel-collector:4318/v1/metrics."},
 		"web.basic_auth.username_file":                       {"description": "Read the username from this file instead of username, such as a mounted Secret. Read again when it changes."},
 		"web.basic_auth.password_file":                       {"description": "Read the password from this file instead of password, such as a mounted Secret. Read again when it changes."},
+		"web.ui.enabled":                                     {"description": "Serve the web pages. Defaults to true. false answers every page 404 and turns debug off with them; /probe, the metrics, the static targets, /health, /ready and /-/reload are served either way, and so are the allocator's API and /metrics."},
+		"web.ui.debug":                                       {"enum": optionalEnum(model.DebugLevels), "description": "How far collectors can be debugged. off, the default; edit adds tools to the Collectors page that run a collector on a pasted response, nothing fetched; full adds fetching a target or scraping a static target there, /probe?debug=true and /static-targets?debug=<name>, which show what the target answered; dangerous lets the page's playground run Python, read the server's files and make its own requests, never for a shared deployment, and takes effect only in an exporter that started with it: a reload that sets it gives full. See docs/DEBUGGING.md#debugging-collectors."},
+		"web.ui.debug_until":                                 {"pattern": debugUntilPattern, "description": "When debug turns itself off, with its time zone, such as 2027-01-02T18:00:00Z. Left out, debug stays as it is set."},
+		"web.ui.status_refresh":                              {"pattern": statusRefreshPattern, "description": "The auto-refresh of the status pages when their URL gives none with ?refresh=: off, the default, or whole seconds from 30s to 24h, such as 30s or 5m."},
+		"web.ui.show_gone":                                   {"description": "How long the diagram of the target allocator's status page goes on drawing an exporter or an allocator instance that stopped, in grey, or that stopped answering, in red, from 0 to 24h; 0 drops it at once. Defaults to 1h. The exporter does not read it."},
 		"web.self_metrics.native_histograms":                 {"description": "Answer a scraper that asks for Prometheus's protobuf format with it, the exporter's own duration histograms carrying native (exponential) buckets beside their classic ones. Defaults to true; the text formats are unchanged either way. See docs/SELF-METRICS.md#native-histograms."},
 		"web.self_metrics.groups":                            {"description": "Which groups of the exporter's own families are published, on the self-metrics endpoint and over OTLP; a group left out keeps its default. core is always published. See docs/SELF-METRICS.md#groups."},
 		"web.self_metrics.groups.errors":                     {"description": "Where probes fail: parse, transform, script, missing-key, rule and limit errors and refused targets. Defaults to true."},
@@ -487,7 +492,7 @@ func otlpWebAndConnectionSchemaRules() map[string]map[string]any {
 		"web.self_metrics.groups.integrations.allocator":     {"description": "The target allocator's bundles and syncs. Defaults to true."},
 		"web.self_metrics.groups.integrations.discovery":     {"description": "The sources and observers of discovered static targets. Defaults to true."},
 		"web.self_metrics.groups.integrations.secret_stores": {"description": "The requests, failures and secrets of each secret store. Defaults to true."},
-		"web.self_metrics.groups.integrations.debug":         {"description": "The runs of the debugging engine, with --web.debug on. Defaults to true."},
+		"web.self_metrics.groups.integrations.debug":         {"description": "The runs of the debugging engine, with web.ui.debug on. Defaults to true."},
 		"web.self_metrics.groups.types":                      {"propertyNames": map[string]any{"enum": fetch.KnownRequestTypes}, "description": "The families of a request type of its own, by its name, such as sql: false; a type left out is published. Its families appear for its collectors alone. A type switched on must be one the build includes."},
 		"collectors[].name_escaping":                         {"enum": optionalEnum(transform.NameEscapings), "description": "What to do with a metric or label name that is not a classic Prometheus name, such as http.server.duration: fail the scrape (the default), replace what a classic name may not have with underscores, or use Prometheus's reversible values encoding (U__…). A name the collector writes itself, a rule's or a label's, is held to the same when the configuration loads: refused under fail, exported escaped under the other two. See docs/METRICS.md#utf-8-names."},
 		"collectors[].metric_name_validation_scheme":         {"enum": optionalEnum(model.NameValidationSchemes), "description": "Prometheus's setting of the name: legacy, the default, holds metric and label names to letters, digits, _ and, for metrics, :, a name outside them handled by name_escaping; utf8 takes any UTF-8 name, as Prometheus 3 does, and each answer writes it as its scraper's Accept asks, quoted for escaping=allow-utf-8 and escaped otherwise. See docs/METRICS.md#utf-8-names."},
@@ -610,6 +615,14 @@ func otlpWebAndConnectionSchemaRules() map[string]map[string]any {
 func basicUsernameColon() map[string]any {
 	return map[string]any{"type": "string", "pattern": ":"}
 }
+
+// debugUntilPattern is the shape of an RFC 3339 time; the exporter also holds
+// its parts to the calendar. statusRefreshPattern is off or parts of a
+// duration, whose bounds the exporter holds.
+const (
+	debugUntilPattern    = "^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.,][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+	statusRefreshPattern = "^$|^off$|^\\+?([0-9]+(\\.[0-9]+)?(ns|us|µs|μs|ms|s|m|h))+$"
+)
 
 // webBasicAuthRule is web.basic_auth: a block switched on by enabled. Once it
 // is on, its username holds no colon, which no client could present

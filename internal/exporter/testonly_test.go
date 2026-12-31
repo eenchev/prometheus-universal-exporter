@@ -180,3 +180,18 @@ func (s *Server) mergedStaticTargets(results []namedSet) model.MetricSet {
 	}
 	return s.mergeStaticTargets(stored).metricSet(time.Time{})
 }
+
+// SetDebug puts level in web.ui of the configuration in force, as an
+// exporter that started with it has it. The configuration is the test's
+// own; call it before the server is used, and again after a reload.
+func (s *Server) SetDebug(level DebugLevel) {
+	ui := &s.manager.Get().Web.UI
+	ui.Debug = level.String()
+	s.dangerous.open.Store(level == DebugDangerous)
+	s.dangerous.last = *ui
+}
+
+// SetStatusRefresh puts d in web.ui of the configuration in force.
+func (s *Server) SetStatusRefresh(d time.Duration) {
+	s.manager.Get().Web.UI.StatusRefresh = statusRefreshText(d)
+}

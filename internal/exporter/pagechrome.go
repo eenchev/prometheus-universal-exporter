@@ -24,7 +24,7 @@ import (
 // current one marked. Endpoints are what the sidebar links under Endpoints: the
 // exporter's machine-readable answers. Docs is the documentation, which
 // the sidebar links under Help.
-// Dangerous is --web.debug=dangerous, which every page's bar warns of, as
+// Dangerous is web.ui.debug: dangerous, which every page's bar warns of, as
 // the Collectors page's playground then runs Python and reads the server's files.
 type pageChrome struct {
 	Home      string
@@ -34,7 +34,7 @@ type pageChrome struct {
 	// views that the configuration has collectors for (statusviews.go).
 	Insights []chromeLink
 	// OTLP is what the sidebar links under OTLP: the endpoint test's page,
-	// with --web.debug on and OTLP export enabled with an endpoint.
+	// with web.ui.debug on and OTLP export enabled with an endpoint.
 	OTLP []chromeLink
 	// Help is what the sidebar links under Help before Docs, the
 	// documentation: the endpoints page.
@@ -79,7 +79,7 @@ func (s *Server) chromeFor(path string) pageChrome {
 	chrome := pageChrome{Home: up, Docs: landingDocs, Dangerous: s.playgroundUnbound()}
 	chrome.Links = append(chrome.Links, chromeLink{Label: "Overview", Href: up, Current: path == pageHome})
 	chrome.Links = append(chrome.Links, link("Status", s.staticTargetsStatusEndpoint()), link("Collectors", pageCollectors))
-	if s.debug != DebugOff {
+	if s.debugLevel() != DebugOff {
 		// The endpoint test's page is linked only while there is an
 		// endpoint to test.
 		if otlp := s.manager.Get().OTLP; otlp.Enabled && otlp.Endpoint != "" {

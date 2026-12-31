@@ -787,7 +787,7 @@ it would not begin, a failed statement, an error in the middle of the rows)
 is for the operator only. Its message may quote a value of a row, the
 statement, the account and the address that the exporter connected from, or
 the names of a schema. The exporter's log shows the whole message, and so,
-with `--web.debug=full`, do a debug probe's report and the
+with `web.ui.debug: full`, do a debug probe's report and the
 [status page](ENDPOINTS.md#status-page).
 
 The caller of `/probe` gets what the exporter was doing, and the server's
@@ -1531,7 +1531,7 @@ of objects, one a row, of its columns by name. Its keys:
 - An error the database answered — the server's own error, wherever the
   exporter met it: connecting and authenticating, beginning the read-only
   transaction and its setup statements, the statement, and reading the rows
-  — MUST be the operator's alone: the log, and with `--web.debug=full` a
+  — MUST be the operator's alone: the log, and with `web.ui.debug: full` a
   debug probe's report and the status page, MUST show its whole text, and a
   probe's caller MUST be answered, in its place, `the database answered
   <code>; its message is in the exporter's log`, the rest of the failure's

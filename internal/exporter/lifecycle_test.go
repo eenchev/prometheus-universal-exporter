@@ -32,6 +32,8 @@ type reloadable struct {
 	targets string
 	manager *config.Manager
 	server  *Server
+	// ui is web.ui of every configuration written (setDebug).
+	ui string
 }
 
 func newReloadable(t *testing.T, conf string, targets string) *reloadable {
@@ -68,8 +70,28 @@ func newReloadable(t *testing.T, conf string, targets string) *reloadable {
 	return r
 }
 
+// setDebug turns debugging on in the configuration in force and in the file,
+// and in what the test reloads later.
+func (r *reloadable) setDebug(level DebugLevel) {
+	r.t.Helper()
+	body, err := os.ReadFile(r.path)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.ui = "{debug: " + level.String() + "}"
+	r.write(r.path, string(body))
+	r.server.SetDebug(level)
+}
+
 func (r *reloadable) write(path, body string) {
 	r.t.Helper()
+	if path == r.path && r.ui != "" {
+		if after, found := strings.CutPrefix(body, "web:\n"); found {
+			body = "web:\n  ui: " + r.ui + "\n" + after
+		} else {
+			body += "\nweb: {ui: " + r.ui + "}\n"
+		}
+	}
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		r.t.Fatal(err)
 	}

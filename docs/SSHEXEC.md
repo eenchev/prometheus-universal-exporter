@@ -207,10 +207,10 @@ the command on db1.example.com:22 exited with 2; its stderr began: grep: /var/lo
 ```
 
 That text is for the operator. The exporter's log shows it, and with
-`--web.debug=full` so do a [debug probe](#errors-and-self-metrics)'s report
+`web.ui.debug: full` so do a [debug probe](#errors-and-self-metrics)'s report
 and the [status page](ENDPOINTS.md#status-page). The caller of `/probe` gets
 the status alone, and stderr stays in the log, because stderr may quote what
-a file on the host holds. Below `--web.debug=full`, the status page, which
+a file on the host holds. Below `web.ui.debug: full`, the status page, which
 whoever may call `/probe` can read, shows the same as the caller gets:
 
 ```text
@@ -371,7 +371,7 @@ need:
   placeholder fills, `[wc, -l, --, "{{param_file}}"]`, so that the program
   reads no option there, whatever the rules let through.
 - **stderr stays with the operator.** A failed command's stderr is in the
-  exporter's log, and with `--web.debug=full` in a debug probe's report and
+  exporter's log, and with `web.ui.debug: full` in a debug probe's report and
   on the status page, but not in what `/probe` answers
   ([Exit status](#exit-status)). A command that complains about a file
   quotes it, and the caller of a probe may be anyone that the probe endpoint
@@ -601,10 +601,10 @@ Its keys:
   not list it) or the signal (`was killed by signal NAME`), and the start of
   stderr, at most 1 KiB of it, with what reads as a credential masked as in
   any text the target wrote, or that it wrote nothing there. The start of
-  stderr MUST be in the log, and with `--web.debug=full` in a debug probe's
+  stderr MUST be in the log, and with `web.ui.debug: full` in a debug probe's
   report and on the status page, alone: the `502` a probe is answered MUST
   say the host and the status or the signal, and that stderr is in the
-  exporter's log, and MUST NOT hold any of stderr; below `--web.debug=full`
+  exporter's log, and MUST NOT hold any of stderr; below `web.ui.debug: full`
   the status page MUST show the error as the probe was answered it.
 - At the scrape's deadline, 30 seconds without one, or when it is
   cancelled, the scrape MUST fail at once, send the command `KILL` and

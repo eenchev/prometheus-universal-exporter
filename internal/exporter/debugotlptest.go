@@ -14,7 +14,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/redact"
 )
 
-// The Collectors page's endpoint test runs at --web.debug=full with
+// The Collectors page's endpoint test runs at web.ui.debug: full with
 // otlp.enabled. It sends one empty export: an ExportMetricsServiceRequest
 // without a resource, or with otlp.logs an ExportLogsServiceRequest, and
 // with otlp.traces an ExportTraceServiceRequest. It goes to the endpoint the
@@ -84,7 +84,7 @@ type debugPartialSuccess struct {
 // debugOTLPPagePath, which the sidebar links under OTLP: a button for
 // each signal the otlp block exports, which posts to debugOTLPTestPath.
 // OTLP is otlp.enabled with an endpoint, OTLPLogs and OTLPTraces whether
-// it exports logs and traces too, and Full --web.debug=full, which the
+// it exports logs and traces too, and Full web.ui.debug: full, which the
 // test needs.
 type otlpTestPage struct {
 	Chrome                           pageChrome
@@ -96,7 +96,7 @@ func (p otlpTestPage) frame() pageChrome { return p.Chrome }
 var otlpTestTemplate = pageTemplate("otlp-test", page("otlp-test.html"))
 
 func (s *Server) otlpTestPageHandler(w http.ResponseWriter, _ *http.Request) {
-	page := otlpTestPage{Chrome: s.chromeFor(debugOTLPPagePath), Full: s.debug >= DebugFull}
+	page := otlpTestPage{Chrome: s.chromeFor(debugOTLPPagePath), Full: s.debugLevel() >= DebugFull}
 	if otlp := s.manager.Get().OTLP; otlp.Enabled && otlp.Endpoint != "" {
 		page.OTLP, page.OTLPLogs, page.OTLPTraces = true, otlpLogsOn(otlp), otlpTracesOn(otlp)
 	}
@@ -120,8 +120,8 @@ func (s *Server) debugOTLPTestHandler(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusUnsupportedMediaType, "an endpoint test is a JSON body, sent with Content-Type: application/json")
 		return
 	}
-	if s.debug < DebugFull {
-		refuse(http.StatusForbidden, "testing the OTLP endpoint sends it a request and shows what it answers, so it needs --web.debug=full (the chart's server.debug: full)")
+	if s.debugLevel() < DebugFull {
+		refuse(http.StatusForbidden, "testing the OTLP endpoint sends it a request and shows what it answers, so it needs web.ui.debug: full in the configuration")
 		return
 	}
 	var req debugOTLPTestRequest

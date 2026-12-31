@@ -134,7 +134,7 @@ func TestTheStatusPagesScriptOpensLongTextsAndHoldsTheRefresh(t *testing.T) {
 // choice and its label are centred on one line at one height.
 func TestThePagesControlsOnOneLineLineUp(t *testing.T) {
 	server := newStaticServer(t, weatherConfig(), nil)
-	server.debug = DebugFull
+	server.SetDebug(DebugFull)
 	debug := getPage(t, server, "/collectors?playground=1")
 	requireContains(t, debug,
 		".actions { display: flex; align-items: flex-end;",

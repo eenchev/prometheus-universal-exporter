@@ -28,7 +28,7 @@ func debugCollector(name string) model.Collector {
 	return c
 }
 
-// Below --web.debug=full a debug probe is refused 403, naming the flag and
+// Below web.ui.debug: full a debug probe is refused 403, naming the flag and
 // the level, before the target is contacted — at edit too, which shows no
 // target's answer; a debug value that is not a boolean is refused 400;
 // debug=false is a normal probe.
@@ -37,11 +37,11 @@ func TestDebugProbesAreOffByDefault(t *testing.T) {
 	target, hits := testutil.CountedTarget(t, http.StatusOK, "", `{"up":1}`)
 	server := modeServer(t, debugCollector("dbg"))
 	query := "collector=dbg&target=" + url.QueryEscape(target.URL)
-	if r := debugProbeGet(t, server, query+"&debug=true"); r.Code != http.StatusForbidden || !strings.Contains(r.Body.String(), "--web.debug=full") {
+	if r := debugProbeGet(t, server, query+"&debug=true"); r.Code != http.StatusForbidden || !strings.Contains(r.Body.String(), "web.ui.debug: full") {
 		t.Fatalf("answered %d: %s", r.Code, r.Body)
 	}
 	server.SetDebug(DebugEdit)
-	if r := debugProbeGet(t, server, query+"&debug=true"); r.Code != http.StatusForbidden || !strings.Contains(r.Body.String(), "--web.debug=full") || !strings.Contains(r.Body.String(), "pasted responses only") {
+	if r := debugProbeGet(t, server, query+"&debug=true"); r.Code != http.StatusForbidden || !strings.Contains(r.Body.String(), "web.ui.debug: full") || !strings.Contains(r.Body.String(), "pasted responses only") {
 		t.Fatalf("at edit, answered %d: %s", r.Code, r.Body)
 	}
 	if hits.Load() != 0 {
@@ -239,7 +239,7 @@ func TestRequestTraceIsOnlyKeptWhenAsked(t *testing.T) {
 
 // /static-targets?debug=<name> scrapes that one target as its schedule
 // would, with its own credential, and reports the trip; it publishes
-// nothing, counts nothing, and is refused below --web.debug=full.
+// nothing, counts nothing, and is refused below web.ui.debug: full.
 func TestADebugScrapeOfAStaticTarget(t *testing.T) {
 	testutil.CaptureLogs(t)
 	var authorization atomic.Value
@@ -260,11 +260,11 @@ func TestADebugScrapeOfAStaticTarget(t *testing.T) {
 		server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/static-targets?"+query, nil))
 		return recorder
 	}
-	if r := get("debug=eu"); r.Code != http.StatusForbidden || !strings.Contains(r.Body.String(), "--web.debug=full") {
+	if r := get("debug=eu"); r.Code != http.StatusForbidden || !strings.Contains(r.Body.String(), "web.ui.debug: full") {
 		t.Fatalf("without the flag: %d %s", r.Code, r.Body)
 	}
 	server.SetDebug(DebugEdit)
-	if r := get("debug=eu"); r.Code != http.StatusForbidden || !strings.Contains(r.Body.String(), "--web.debug=full") || authorization.Load() != nil {
+	if r := get("debug=eu"); r.Code != http.StatusForbidden || !strings.Contains(r.Body.String(), "web.ui.debug: full") || authorization.Load() != nil {
 		t.Fatalf("at edit: %d %s", r.Code, r.Body)
 	}
 	server.SetDebug(DebugFull)

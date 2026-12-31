@@ -25,7 +25,7 @@ const chromeOpening = `<header class="top">`
 // sections, the Overview first and the one shown marked, and the
 // documentation; and before it the skip link and the sidebar. The pages are found by following every link from the
 // landing page, as a visitor would, so a page added later and linked from
-// any page is held to it too; each level of --web.debug and a static targets
+// any page is held to it too; each level of web.ui.debug and a static targets
 // path several segments deep, which puts the status page further down, are
 // crawled behind a proxy's path prefix. The status page's content section,
 // which its refresh swaps in, carries no bar of its own.
@@ -46,7 +46,7 @@ func TestEveryPageCarriesTheBar(t *testing.T) {
 			want := map[string]string{"/": "Overview", "/collectors": "Collectors", status: "Status", "/endpoints": ""}
 			// Without OTLP export the sidebar has no OTLP group, so the
 			// endpoint test's page is reached from nowhere.
-			where := "--web.debug=" + debug.String() + ", " + status
+			where := "web.ui.debug=" + debug.String() + ", " + status
 			pages := map[string]bool{}
 			seen := map[string]bool{"/": true}
 			queue := []string{"/"}

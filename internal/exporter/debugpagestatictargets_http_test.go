@@ -159,7 +159,7 @@ func TestTheDebugPagePreselectsTheStaticTargetItsAddressNames(t *testing.T) {
 func TestTheDebugPagesStaticTargetsFollowAReload(t *testing.T) {
 	targets := "interval: 1m\ntargets:\n  - name: one\n    collector: first\n    target: http://one.example\n"
 	r := newReloadable(t, testutil.CollectorsDocument("first", "second"), targets)
-	r.server.SetDebug(DebugFull)
+	r.setDebug(DebugFull)
 	requireContains(t, getPage(t, r.server, "/collectors?collector=first"), `<option value="one">one — http://one.example</option>`)
 	requireContains(t, getPage(t, r.server, "/collectors?collector=second"), `No static target uses second.`)
 	r.write(r.targets, "interval: 1m\ntargets:\n  - name: one\n    collector: second\n    target: http://one.example\n  - name: two\n    collector: first\n    target: http://two.example\n")

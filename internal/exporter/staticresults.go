@@ -20,7 +20,7 @@ import (
 // for a heartbeat: the count of each result, and the targets that need
 // attention with why, as many as allocapi.MaxResultsBytes holds, those that
 // failed first. An error is told as a probe's caller is, whatever
-// --web.debug is: the allocator's page has readers of its own.
+// web.ui.debug is: the allocator's page has readers of its own.
 func (s *Server) StaticResults() *allocapi.TargetResults {
 	_, file := s.manager.InForce()
 	targets := staticTargetsOf(file)

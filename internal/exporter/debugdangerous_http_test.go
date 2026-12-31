@@ -14,7 +14,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/transform"
 )
 
-// --web.debug=dangerous (debuglevel.go): the playground may run Python,
+// web.ui.debug: dangerous (debuglevel.go): the playground may run Python,
 // name the server's files and make its own request, at that level alone.
 
 // dangerousServer serves cfg at dangerous, or else at full.
@@ -143,8 +143,8 @@ func TestTheDangerousDebugModeLeavesEnvironmentReferencesAsWritten(t *testing.T)
 func TestTheDebugPageSaysWhatThePlaygroundMayDoInEachMode(t *testing.T) {
 	cfg := &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}}
 	const quiet = "The playground never runs Python, and one that names a file of the server's is refused."
-	const warning = `<p class="danger" id="danger" role="alert"><strong>Dangerous debug mode</strong> (<code>--web.debug=dangerous</code>): the playground runs Python and reads the server's files with the exporter's permissions, and debugging a target with it makes its own request, to any target it names.`
-	const badge = `<span class="pill error danger-badge" title="--web.debug=dangerous: the Collectors page's playground runs Python and reads the server's files">Dangerous debug mode</span>`
+	const warning = `<p class="danger" id="danger" role="alert"><strong>Dangerous debug mode</strong> (<code>web.ui.debug: dangerous</code>): the playground runs Python and reads the server's files with the exporter's permissions, and debugging a target with it makes its own request, to any target it names.`
+	const badge = `<span class="pill error danger-badge" title="web.ui.debug: dangerous: the Collectors page's playground runs Python and reads the server's files">Dangerous debug mode</span>`
 	off := dangerousServer(t, cfg, false)
 	page := getPage(t, off, "/collectors?playground=1")
 	requireContains(t, page, quiet, `id="mode-fetch" disabled>`, "The playground makes no request of its own")

@@ -355,7 +355,7 @@ each, then one of the OTLP export. Of the static targets:
   A scraped target's name MUST link to the endpoint narrowed to it,
   `?targets=<name>`, relative to the page, so the link holds under a prefix
   a proxy serves the exporter at, and one not yet scraped, of which the
-  endpoint has nothing, MUST have no link; under `--web.debug=full`, and
+  endpoint has nothing, MUST have no link; under `web.ui.debug: full`, and
   under no other level, a scraped target's row MUST link its debug scrape,
   `?debug=<name>`, beside its name. The links MUST follow
   `--web.static-targets-path`.
@@ -385,7 +385,7 @@ each, then one of the OTLP export. Of the static targets:
   `skipped by backoff`; it MUST NOT count as a consecutive failed scrape, and
   MUST leave the error of the last failed scrape, and when it began, as they
   were. The error MUST be the text the
-  log has, except that below `--web.debug=full` it MUST be shown as a
+  log has, except that below `web.ui.debug: full` it MUST be shown as a
   probe's caller is answered it (§ 19.4), without the values of the answer
   it quotes and what it holds for the operator alone (as an `sshexec`
   command's stderr), the page being read by whoever may call `/probe`, with every URL's credentials withheld, masked again for what
@@ -477,15 +477,15 @@ each, then one of the OTLP export. Of the static targets:
   page the fields of a row MUST stand on one line when one label wraps.
 - The interval MUST be `?refresh=` when that is `off` or a duration in whole
   seconds from 30s to 24h, `30s` when it is a positive duration under 30s,
-  and otherwise `--web.status-refresh`; another `?refresh=` MUST be
+  and otherwise `web.ui.status_refresh`; another `?refresh=` MUST be
   ignored. The selector MUST offer nothing under 30s. An interval none of the selector's MUST be
   listed in it in its place by length. Choosing an interval MUST put it in
   the URL as `?refresh=`. With an interval, the page MUST reload itself on
   it without JavaScript (a `<meta http-equiv="refresh">` in `<noscript>`),
   and the selector MUST put the interval chosen in the URL through a form.
-- `--web.status-refresh` MUST take `off` or a duration in whole seconds from
+- `web.ui.status_refresh` MUST take `off` or a duration in whole seconds from
   30s to 24h, by default `off`; any other value, `0s` and the empty value
-  among them, MUST be a command-line error, exit `2`.
+  among them, MUST be an error of the configuration.
 - In allocator mode the page MUST say that it shows the targets the
   allocator gave this replica, and the probes this replica answered. It
   MUST name the member the replica is, linked to the allocator's view of
@@ -539,7 +539,7 @@ Of the recent probes:
   and cut as a static target's error is; a probe that panicked MUST be shown
   with the fixed error it was answered, the one a static target's scrape that
   panicked is shown with.
-- Under `--web.debug=full`, and under no other level, a row whose target
+- Under `web.ui.debug: full`, and under no other level, a row whose target
   and parameters are shown as they were sent, none withheld, masked or cut,
   MUST link the probe sent again with `debug=true`: `probe?` relative to the
   page, with the collector, the target and the parameters; any other row

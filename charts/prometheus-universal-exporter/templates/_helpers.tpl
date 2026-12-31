@@ -50,9 +50,7 @@
   "--python.idle-timeout" "set server.pythonIdleTimeout instead"
   "--runtime.memory-limit-ratio" "set goMemLimit.ratio instead"
   "--web.enable-lifecycle" "set server.enableLifecycle instead"
-  "--web.debug" "set server.debug instead"
   "--web.gzip-level" "set server.gzipLevel instead"
-  "--web.status-refresh" "set server.statusRefresh instead"
   "--web.allowed-hosts" "set server.allowedHosts instead; with ingress.enabled the chart adds ingress.hosts' names itself"
   "--web.shutdown-timeout" "set server.shutdownTimeout instead"
   "--web.shutdown-delay" "set server.shutdownDelay instead"
@@ -624,23 +622,41 @@ app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
 {{- end -}}
 {{- $interval -}}
 {{- end }}
+{{- define "prometheus-universal-exporter.watches" -}}
+{{- /* "true" when the duration given, a --config.watch-interval, watches the
+       files: neither empty nor a zero however written. */ -}}
+{{- if regexMatch "[1-9]" (toString .) -}}true{{- end -}}
+{{- end }}
+{{- define "prometheus-universal-exporter.configChecksum" -}}
+{{- /* What a pod's checksum/config takes of the configuration: list . and
+       whether the pod watches its files. One that does not is rolled by any
+       change. One that does reloads web.ui of config.yaml in place, which
+       touches nothing else, so a change of web.ui alone must not restart it:
+       config.yaml goes in as read, without web.ui, and the other files as
+       they are written. A config.yaml that is not YAML goes in as written. */ -}}
+{{- $root := index . 0 -}}
+{{- if and (index . 1) $root.Values.config.enabled -}}
+{{- $data := deepCopy ($root.Values.config.data | default dict) -}}
+{{- $config := get $data "config.yaml" | default "" | toString | fromYaml -}}
+{{- if not (hasKey $config "Error") -}}
+{{- $web := get $config "web" -}}
+{{- if and (kindIs "map" $web) (hasKey $web "ui") -}}
+{{- $_ := unset $web "ui" -}}
+{{- if not $web -}}{{- $_ := unset $config "web" -}}{{- end -}}
+{{- end -}}
+{{- $_ := set $data "config.yaml" $config -}}
+{{- end -}}
+{{- $data | toJson -}}
+{{- else -}}
+{{- include (print $root.Template.BasePath "/configmap.yaml") $root -}}
+{{- end -}}
+{{- end }}
 {{- define "prometheus-universal-exporter.logLevel" -}}
 {{- $level := default "info" .Values.server.logLevel -}}
 {{- if not (has $level (list "debug" "info" "warn" "error")) -}}
 {{- fail (printf "server.logLevel %q must be debug, info, warn or error" $level) -}}
 {{- end -}}
 {{- $level -}}
-{{- end }}
-{{- define "prometheus-universal-exporter.debug" -}}
-{{- /* Empty and off leave the flag out: debugging is off by default. Off
-       that is not quoted is false to YAML, which is left out as empty is. */ -}}
-{{- $level := .Values.server.debug | default "" | toString -}}
-{{- if not (has $level (list "" "off" "edit" "full" "dangerous")) -}}
-{{- fail (printf "server.debug %q must be off, edit, full or dangerous" $level) -}}
-{{- end -}}
-{{- if has $level (list "edit" "full" "dangerous") -}}
-{{- $level -}}
-{{- end -}}
 {{- end }}
 {{- define "prometheus-universal-exporter.gzipLevel" -}}
 {{- /* Empty or null leaves the flag out, and the exporter's default, 1,
@@ -704,27 +720,6 @@ app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
 {{- end -}}
 {{- end -}}
 {{- $hosts | uniq | join "," -}}
-{{- end }}
-{{- define "prometheus-universal-exporter.statusRefresh" -}}
-{{- /* Empty leaves the flag out, and the exporter's default, off, applies.
-       Whole hours, minutes and seconds, so the chart can hold it to the
-       exporter's bounds, 30s to 24h: anything else would stop the exporter
-       at startup, so it fails rendering here instead. */ -}}
-{{- $refresh := .Values.server.statusRefresh | default "" | toString -}}
-{{- /* Off that is not quoted is false to YAML. */ -}}
-{{- if and (kindIs "bool" .Values.server.statusRefresh) (not .Values.server.statusRefresh) -}}
-{{- $refresh = "off" -}}
-{{- end -}}
-{{- if and $refresh (ne $refresh "off") -}}
-{{- $seconds := 0 -}}
-{{- if regexMatch "^([0-9]+h)?([0-9]+m)?([0-9]+s)?$" $refresh -}}
-{{- $seconds = include "prometheus-universal-exporter.durationSeconds" $refresh | atoi -}}
-{{- end -}}
-{{- if or (lt $seconds 30) (gt $seconds 86400) -}}
-{{- fail (printf "server.statusRefresh %q must be off or whole hours, minutes and seconds from 30s to 24h, for example \"30s\" or \"5m\"" $refresh) -}}
-{{- end -}}
-{{- end -}}
-{{- $refresh -}}
 {{- end }}
 {{- define "prometheus-universal-exporter.probeTimeoutOffset" -}}
 {{- /* Empty leaves the flag out: the exporter's default applies, and an image
@@ -1943,10 +1938,6 @@ true
 {{- $watch := include "prometheus-universal-exporter.optionalDuration" $allocator.configWatchInterval -}}
 {{- if and $watch (or (not (regexMatch "^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$" $watch)) (gt (include "prometheus-universal-exporter.goDurationMilliseconds" $watch | float64) 86400000.0)) -}}
 {{- fail (printf "allocator.configWatchInterval %q must be a Go duration from 0 to 24h, for example \"1m\"; 0 reads the input files once" $watch) -}}
-{{- end -}}
-{{- $showGone := include "prometheus-universal-exporter.optionalDuration" $allocator.showGone -}}
-{{- if and $showGone (or (not (regexMatch "^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$" $showGone)) (gt (include "prometheus-universal-exporter.goDurationMilliseconds" $showGone | float64) 86400000.0)) -}}
-{{- fail (printf "allocator.showGone %q must be a Go duration from 0 to 24h, for example \"1h\"; 0 draws nothing that has gone" $showGone) -}}
 {{- end -}}
 {{- $refresh := include "prometheus-universal-exporter.optionalDuration" $allocator.discoveryRefreshInterval -}}
 {{- if $refresh -}}

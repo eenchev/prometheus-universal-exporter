@@ -102,17 +102,24 @@ exporter's address.
 
 ## Debugging
 
-`--web.debug` is off by default.
+`web.ui.debug` is off by default.
 
 - **`edit`** runs a collector on a response that the visitor pastes. Nothing
   is fetched, no target is contacted, no file is read and no Python runs.
 - **`full`** also fetches a target through a configured collector, with its
   target policy and its credentials, and shows what the target answered.
   Turn it on while you fix a collector, not permanently.
-- **`--web.debug=dangerous`** lets the page run Python, read the server's
+- **`web.ui.debug: dangerous`** lets the page run Python, read the server's
   files and make its own requests. Whoever can open the page can then run
   code on the server. Use it only on your own machine. The exporter warns at
-  startup and every page says that the mode is on.
+  startup and every page says that the mode is on. A reload never turns it
+  on: only an exporter that starts with it has it.
+
+`web.ui.enabled: false` takes the web pages away altogether, and debugging
+with them, and `web.ui.debug_until` ends debugging at a time. Both apply on a
+[reload](ENDPOINTS.md#switching-the-pages-on-and-off), so an exporter in
+production can run without pages and have them for as long as someone needs
+them. Whoever can change the configuration can switch them on.
 
 `${NAME}` references in a collector written on the page are never expanded,
 at any level. See [Debugging collectors](AUTHENTICATION.md#debugging-collectors)

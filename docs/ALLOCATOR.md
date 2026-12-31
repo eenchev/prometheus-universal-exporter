@@ -59,7 +59,6 @@ pue-allocator \
 | `--probe-targets.file` | none | The probe targets file, served to Prometheus at `/v1/sd/<job>`. |
 | `--web.token-file` | none | A file holding a bearer token every request but `/health` and `/ready` must carry, read again when it changes, so a rotated Secret takes effect without a restart. The status page, `/v1/status` and `/metrics` also take it as the password of Basic auth, for a browser ([Status page](#status-page)). |
 | `--web.allowed-hosts` | none | Without `--web.token-file`, host names, comma-separated, or globs such as `*.example.com`, by which the allocator may be reached besides IP addresses, `localhost`, names of one label and names under `svc`, `local`, `internal`, `lan`, `home`, `home.arpa`, `intranet`, `corp` and `private`. Any other name is refused with `403` without a token, since a page of another site could point it at the allocator ([DNS rebinding](AUTHENTICATION.md#dns-rebinding)). An entry that is no name stops the allocator with exit status `2`. |
-| `--web.show-gone` | `1h` | How long the diagram of the [status page](#status-page) goes on drawing an exporter or an allocator instance that has gone, at most `24h`; `0` drops it at once. |
 | `--config.watch-interval` | `1m` | How often the input files are read again for changes, at most `24h`; `0` reads them once. |
 | `--members.settle` | `15s` | How long a changed member list must hold before targets move, at most `1h`. |
 | `--members.heartbeat-interval` | `10s` | How often the replicas heartbeat, from `1s` to `2m`, which the allocator tells them in every heartbeat answer; a replica not heard from for three intervals, the member TTL, stops being a member ([Members and allocation](#members-and-allocation)). |
@@ -1714,7 +1713,8 @@ with UTC and how long ago in its tooltip. Where a time is given as how long
 ago (a heartbeat's, a peer's check's or a source's refresh's), its tooltip
 gives the moment in the browser's time and in UTC. The page calls each
 allocator process an instance, and the random id that its process takes at
-its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
+its start (the `id` of `instance` in `/v1/status`) its instance ID. `web.ui` of the
+configuration it serves [switches its pages](ENDPOINTS.md#switching-the-pages-on-and-off) as the exporters', but not its API and `/metrics`. It shows
 
 - summary tiles: the members, static targets, probe targets, discovery
   sources and this instance, whose tile says, beside *Ready*, whether it is
@@ -1774,7 +1774,7 @@ its start (the `id` of `instance` in `/v1/status`) its instance ID. It shows
     of `--peers` while it still answered;
   - an exporter or an allocator instance that has gone stays drawn below the
     live ones, with how long ago it was last heard from, for
-    `--web.show-gone`, `1h` by default: grey and `stopped` when it stopped on
+    `web.ui.show_gone`, `1h` by default: grey and `stopped` when it stopped on
     purpose, red and `gone` when it stopped answering, as after a crash. One
     that comes back, under its name or at its address, takes its old box's
     place. A rollout leaves many behind, so a column draws at most 5, those

@@ -1,14 +1,12 @@
 package exporter
 
 import (
-	"fmt"
-	"strings"
 	"sync/atomic"
 
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// Debugging collectors is one feature with two levels, --web.debug:
+// Debugging collectors is one feature with two levels, web.ui.debug:
 //
 //   - edit adds the playground to the Collectors page, where a collector (one
 //     written on the page, or one of the configuration in force by name) is
@@ -24,10 +22,10 @@ import (
 // one structure (debugReport), written as text for the two URLs and as JSON
 // for the page (debugpage.go). Off, the default, serves none of it.
 
-// DebugLevel is the level of --web.debug.
+// DebugLevel is the level of web.ui.debug.
 type DebugLevel uint8
 
-// The levels of --web.debug.
+// The levels of web.ui.debug.
 const (
 	DebugOff DebugLevel = iota
 	DebugEdit
@@ -35,31 +33,22 @@ const (
 	DebugDangerous
 )
 
-var debugLevelNames = [...]string{DebugOff: "off", DebugEdit: "edit", DebugFull: "full", DebugDangerous: "dangerous"}
+var debugLevelNames = [...]string{DebugOff: model.DebugLevelOff, DebugEdit: model.DebugLevelEdit, DebugFull: model.DebugLevelFull, DebugDangerous: model.DebugLevelDangerous}
 
 func (l DebugLevel) String() string { return debugLevelNames[l] }
 
-// ParseDebugLevel reads --web.debug: off, edit, full or dangerous, in any case. Any
-// other value is a command-line error, as a misspelt level would otherwise
-// leave debugging off, or on, without a word.
-func ParseDebugLevel(value string) (DebugLevel, error) {
-	for level, name := range debugLevelNames {
-		if strings.EqualFold(strings.TrimSpace(value), name) {
-			return DebugLevel(level), nil
+// debugLevelOf is the level a loaded web.ui.debug names. Any other text,
+// which a loaded configuration never has, is off.
+func debugLevelOf(name string) DebugLevel {
+	for level, known := range debugLevelNames {
+		if name == known {
+			return DebugLevel(level) //nolint:gosec // an index of debugLevelNames
 		}
 	}
-	return DebugOff, fmt.Errorf("--web.debug %q is not a level; use off, edit, full or dangerous", value)
+	return DebugOff
 }
 
-// SetDebug sets the level of debugging, --web.debug.
-func (s *Server) SetDebug(level DebugLevel) {
-	s.debug = level
-	if level != DebugOff && s.debugSlots == nil {
-		s.debugSlots = make(chan struct{}, debugMaxConcurrent)
-	}
-}
-
-// --web.debug=dangerous lifts what the playground (a collector
+// web.ui.debug: dangerous lifts what the playground (a collector
 // written on the Collectors page) is refused for the server's sake:
 //   - it may run Python, a python transform or a pre_script, in the workers
 //     a configured collector's scripts run in, bounded by the same limits;
@@ -81,12 +70,12 @@ func (s *Server) SetDebug(level DebugLevel) {
 // written on the page needs them, since it can name a file instead.
 
 // DebugDangerousWarning is what the exporter logs at warn when it starts
-// with --web.debug=dangerous.
-const DebugDangerousWarning = "--web.debug=dangerous is on: the Collectors page's playground runs Python and reads the server's files with the exporter's permissions, and makes its own requests to any target it names; never use it on a shared deployment"
+// with web.ui.debug: dangerous.
+const DebugDangerousWarning = "web.ui.debug: dangerous is on: the Collectors page's playground runs Python and reads the server's files with the exporter's permissions, and makes its own requests to any target it names; never use it on a shared deployment"
 
 // playgroundUnbound reports whether the playground runs with
-// --web.debug=dangerous's freedoms.
-func (s *Server) playgroundUnbound() bool { return s.debug == DebugDangerous }
+// web.ui.debug: dangerous's freedoms.
+func (s *Server) playgroundUnbound() bool { return s.debugLevel() == DebugDangerous }
 
 // debugKind is what asked for a run: a debug probe, a debug scrape of a
 // static target, or the Collectors page.
@@ -135,7 +124,7 @@ func (s *Server) countDebugRun(kind debugKind, result debugResult) {
 // from 0, and nothing with debugging off. A kind the level does not serve
 // is not there: at edit, the page alone.
 func (s *Server) debugRunMetrics() []model.Metric {
-	if s.debug == DebugOff {
+	if s.debugLevel() == DebugOff {
 		return nil
 	}
 	name := "http_exporter_debug_runs_total"
@@ -154,17 +143,17 @@ func (s *Server) debugRunMetrics() []model.Metric {
 // debugServes reports whether the level serves runs of kind.
 func (s *Server) debugServes(kind debugKind) bool {
 	if kind == debugKindPage {
-		return s.debug != DebugOff
+		return s.debugLevel() != DebugOff
 	}
-	return s.debug >= DebugFull
+	return s.debugLevel() >= DebugFull
 }
 
 // debugReportsRefused is the refusal of a debug probe or debug scrape below
-// --web.debug=full: they show what a target answered.
+// web.ui.debug: full: they show what a target answered.
 func (s *Server) debugReportsRefused() string {
-	refusal := "debug reports of probes and static targets show what a target answered, and need --web.debug=full (the chart's server.debug: full) to allow /probe?debug=true and /static-targets?debug=<name>"
-	if s.debug == DebugEdit {
-		refusal += "; at --web.debug=edit the Collectors page runs collectors on pasted responses only"
+	refusal := "debug reports of probes and static targets show what a target answered, and need web.ui.debug: full in the configuration, with the pages on, to allow /probe?debug=true and /static-targets?debug=<name>"
+	if s.debugLevel() == DebugEdit {
+		refusal += "; at edit the Collectors page runs collectors on pasted responses only"
 	}
 	return refusal
 }

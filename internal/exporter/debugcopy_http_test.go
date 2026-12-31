@@ -17,7 +17,7 @@ import (
 // by a comment that says what was dropped and why, and a mapping left with
 // nothing, tls: with its ca_file alone, with it; the copy loads as a
 // playground, and the page says above the editor what it left out. With
-// --web.debug=dangerous a login is kept, but the paths, which the page
+// web.ui.debug: dangerous a login is kept, but the paths, which the page
 // withholds, are dropped all the same, the comment saying to write each.
 // Python is left in, and the note says the copy will be refused for it.
 func TestEditACopyLeavesOutWhatThePlaygroundRefuses(t *testing.T) {
@@ -62,9 +62,9 @@ func TestEditACopyLeavesOutWhatThePlaygroundRefuses(t *testing.T) {
 request:
   type: http
   path: /status
-  # bearer_token_file dropped: the playground reads no file of the server's (--web.debug=dangerous lets it)
-  # tls.ca_file dropped: the playground reads no file of the server's (--web.debug=dangerous lets it)
-  # login dropped: a login reads its secrets from the server's files, which the playground reads none of (--web.debug=dangerous lets it)
+  # bearer_token_file dropped: the playground reads no file of the server's (web.ui.debug: dangerous lets it)
+  # tls.ca_file dropped: the playground reads no file of the server's (web.ui.debug: dangerous lets it)
+  # login dropped: a login reads its secrets from the server's files, which the playground reads none of (web.ui.debug: dangerous lets it)
 transform: {type: jq}
 `
 	if !strings.HasPrefix(answer.Copy, want) {
@@ -150,7 +150,7 @@ func TestEditACopyLeavesOutTheValueMapFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dropped := "# value_map_file dropped: the playground reads no file of the server's; write its entries in value_map (--web.debug=dangerous lets it)\n"
+	dropped := "# value_map_file dropped: the playground reads no file of the server's; write its entries in value_map (web.ui.debug: dangerous lets it)\n"
 	want := "metrics:\n  - name: up\n    " + dropped + "    expression: .up\n    labels:\n      - name: site\n        expression: .site\n        " + dropped + "  - {name: raw, expression: .raw}\n"
 	if !strings.Contains(copied, want) {
 		t.Errorf("the copy is\n%s\nwant it to hold\n%s", copied, want)
@@ -165,7 +165,7 @@ func TestEditACopyLeavesOutTheValueMapFiles(t *testing.T) {
 }
 
 // requireWithheldPathsDropped checks the copy of c with
-// --web.debug=dangerous: a path the page withholds is left out, and its
+// web.ui.debug: dangerous: a path the page withholds is left out, and its
 // comment and the note say to write it in.
 func requireWithheldPathsDropped(t *testing.T, c *model.Collector) {
 	t.Helper()
@@ -197,8 +197,8 @@ func TestEditACopyOfAFlowMappingWritesItsComments(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, want := range []string{
-		"request:\n  type: http\n  tls:\n    # ca_file dropped: the playground reads no file of the server's (--web.debug=dangerous lets it)\n    server_name: api.example\ntransform: {type: jq}\n",
-		"request:\n  type: http\n  # tls.ca_file dropped: the playground reads no file of the server's (--web.debug=dangerous lets it)\ntransform: {type: jq}\n",
+		"request:\n  type: http\n  tls:\n    # ca_file dropped: the playground reads no file of the server's (web.ui.debug: dangerous lets it)\n    server_name: api.example\ntransform: {type: jq}\n",
+		"request:\n  type: http\n  # tls.ca_file dropped: the playground reads no file of the server's (web.ui.debug: dangerous lets it)\ntransform: {type: jq}\n",
 	} {
 		copied, _, err := copiedCollectorYAML(&cfg.Collectors[i], false)
 		if err != nil {

@@ -415,7 +415,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <main id="main" tabindex="-1" data-view="{{if .Detail}}detail{{else}}list{{end}}"{{if .BasicAuth}} data-basic-auth{{end}}{{if .Full}} data-full{{end}}{{if .Dangerous}} data-dangerous{{end}}>
 <div class="page-head"><div id="list-head">
 <h1>Collectors</h1>
-<p data-help>Pick a collector and press Probe: the answer is what Prometheus would scrape.{{if not .Debug}} With <code>--web.debug=edit</code> this page also shows a collector's YAML and runs one on a pasted response, stage by stage, and with <code>full</code> it debugs a probe of a target.{{else}} A run shows each stage and the series a probe would answer, and puts nothing in force, caches nothing and counts against no collector.{{if not .Full}} Debugging is at <code>edit</code>: collectors run on a pasted response only, and nothing a target answers is shown but its series. A debug run of a target needs <code>--web.debug=full</code>.{{end}}{{end}}</p>
+<p data-help>Pick a collector and press Probe: the answer is what Prometheus would scrape.{{if not .Debug}} With <code>web.ui.debug: edit</code> this page also shows a collector's YAML and runs one on a pasted response, stage by stage, and with <code>full</code> it debugs a probe of a target.{{else}} A run shows each stage and the series a probe would answer, and puts nothing in force, caches nothing and counts against no collector.{{if not .Full}} Debugging is at <code>edit</code>: collectors run on a pasted response only, and nothing a target answers is shown but its series. A debug run of a target needs <code>web.ui.debug: full</code>.{{end}}{{end}}</p>
 {{- with .FromAllocator}}
 <p id="from-allocator" data-help>These collectors come from the Target Allocator{{with .URL}} at <code>{{.}}</code>{{end}}, in the bundle {{if .Generation}}<code>{{.Generation}}</code>{{else}}it has not sent yet{{end}} for the member <strong>{{.Member}}</strong>{{with .MemberView}} (<a href="{{.}}">its view</a>){{end}}, not from a configuration file of this exporter.</p>
 {{- end}}
@@ -426,7 +426,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <p class="kind" id="detail-kind">{{if .Chosen}}{{.Form.Kind}}{{else}}a collector written in the editor, never put in force{{end}}</p>
 </div></div>
 {{- if .Dangerous}}
-<p class="danger" id="danger" role="alert"><strong>Dangerous debug mode</strong> (<code>--web.debug=dangerous</code>): the playground runs Python and reads the server's files with the exporter's permissions, and debugging a target with it makes its own request, to any target it names. Anyone who can open this page can do the same. Turn the flag off once the collector is fixed.</p>
+<p class="danger" id="danger" role="alert"><strong>Dangerous debug mode</strong> (<code>web.ui.debug: dangerous</code>): the playground runs Python and reads the server's files with the exporter's permissions, and debugging a target with it makes its own request, to any target it names. Anyone who can open this page can do the same. Set it back once the collector is fixed.</p>
 {{- end}}
 {{- if .Unknown}}
 <p class="note" id="unknown-collector" role="status">No collector is named <code>{{.Unknown}}</code>.</p>
@@ -885,7 +885,7 @@ const choose = (value) => {
 choose($("configured").value === "" ? "paste" : "fetch");
 if (asked.get("target") !== null) $("target").value = asked.get("target");
 if (asked.get("static_target") !== null && $("static-target") && pick($("static-target"), asked.get("static_target"))) choose("static");
-// Without --web.debug there is one thing to do, probing a target.
+// Without web.ui.debug there is one thing to do, probing a target.
 const mode = () => {
   const checked = document.querySelector('input[name="mode"]:checked');
   return checked ? checked.value : "fetch";
@@ -918,7 +918,7 @@ const showMode = () => {
 // chosen, or the one the playground was copied from; the playground makes
 // no request of its own, so without either nothing can be fetched.
 const fetcher = () => $("configured").value || copiedFrom;
-// With --web.debug=dangerous a playground copied from none makes its own
+// With web.ui.debug: dangerous a playground copied from none makes its own
 // request, and is asked for a target as its request type asks for one.
 const dangerous = document.querySelector("main").hasAttribute("data-dangerous");
 const throughForm = () => fetcher() === "" && debugging ? playgroundForm() : formOf(fetcher());
@@ -2797,7 +2797,7 @@ function requestOf(check) {
     // A field the collector's form leaves out is sent empty: a collector
     // that names its own target is probed with none.
     const through = throughForm();
-    // An empty request_from, with --web.debug=dangerous, is the
+    // An empty request_from, with web.ui.debug: dangerous, is the
     // playground's own request.
     if (request.collector !== undefined) request.request_from = copiedFrom;
     if (check && !through.no_target && through.target_required && $("target").value.trim() === "") { $("target").focus(); throw new Error("Give the target to probe."); }

@@ -22,7 +22,7 @@ import (
 )
 
 // The Collectors page's debug tools (debugpage.go) and /debug/run, at
-// --web.debug edit and full.
+// web.ui.debug edit and full.
 
 // roomsCollector is debugExample as a configured collector, named name.
 func roomsCollector(name string) model.Collector {
@@ -276,7 +276,7 @@ func TestTheDebugPageBoundsWhatARunSends(t *testing.T) {
 	}
 }
 
-// With --web.debug off a run is not served, and the collectors page has none
+// With web.ui.debug off a run is not served, and the collectors page has none
 // of the debug tools, nor their script; at edit and at full it has them.
 func TestTheDebugPageIsOffUnlessEnabled(t *testing.T) {
 	server := landingServer(t, &model.Config{Collectors: []model.Collector{roomsCollector("rooms")}})
@@ -383,7 +383,7 @@ func TestTheDebugPageFetchesATargetThroughAConfiguredCollectorAtFullOnly(t *test
 		return map[string]any{"collector": yaml, "request_from": through, "target": target.URL, "params": map[string]string{"header_X-Tenant": "a"}}
 	}
 	answer := postRun(t, server, fetchRun("open"), http.StatusForbidden)
-	if !strings.Contains(answer.Error, "--web.debug=full") || got != nil {
+	if !strings.Contains(answer.Error, "web.ui.debug: full") || got != nil {
 		t.Errorf("a fetch at edit: %q, the target got %v", answer.Error, got)
 	}
 	if answer := postRun(t, server, map[string]any{"configured": "open", "target": target.URL}, http.StatusForbidden); got != nil || answer.Error == "" {
@@ -502,7 +502,7 @@ func TestTheDebugPageScrapesAStaticTargetAtFull(t *testing.T) {
 	server.logger = testutil.QuietLogger(t)
 	server.SetDebug(DebugEdit)
 	answer := postRun(t, server, map[string]any{"configured": "rooms", "static_target": "eu"}, http.StatusForbidden)
-	if !strings.Contains(answer.Error, "--web.debug=full") || authorization.Load() != nil {
+	if !strings.Contains(answer.Error, "web.ui.debug: full") || authorization.Load() != nil {
 		t.Fatalf("at edit: %+v", answer)
 	}
 	server.SetDebug(DebugFull)

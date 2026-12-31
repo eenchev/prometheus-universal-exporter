@@ -347,7 +347,7 @@ refuse in `http_exporter_targets_refused_total`, answered `403`.
 What the store answered is the operator's: S3's `AccessDenied` names the
 principal the request was made as, and with it the account, and the SDK's
 credential chain says which sources it tried. The exporter's log, a debug
-probe's report and, with `--web.debug=full`, the status page show it; the
+probe's report and, with `web.ui.debug: full`, the status page show it; the
 caller of `/probe` is told the operation, the status and the store's code:
 
 ```text

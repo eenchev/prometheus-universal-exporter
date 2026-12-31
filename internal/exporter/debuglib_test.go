@@ -141,7 +141,7 @@ const cases = [
 		"proxy page":  {"The run answered 502 Bad Gateway with text/html, not the JSON the page asks for", "a proxy in front of the exporter may not have reached it", ": 502 Bad Gateway nginx & co xxx"},
 		"sign-in":     {"The run answered 401 Unauthorized with text/plain", "web.basic_auth", ": Unauthorized"},
 		"broken json": {"The run answered 200 with JSON that could not be read"},
-		"no type":     {"The run answered 404 Not Found with no Content-Type", "--web.debug"},
+		"no type":     {"The run answered 404 Not Found with no Content-Type", "web.ui.debug"},
 		"array":       {"The run answered 200 with JSON that is no object"},
 	} {
 		r := got[name]

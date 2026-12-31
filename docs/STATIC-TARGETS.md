@@ -1001,7 +1001,7 @@ this; see the
 
 ## Debugging a static target
 
-With `--web.debug=full` (the chart's `server.debug: full`),
+With `web.ui.debug: full` in the configuration,
 `/static-targets?debug=<name>` scrapes the target of that name once, as its
 schedule would (with its own request settings and credential, within its
 interval). It answers with the same plain-text report as a
@@ -1030,7 +1030,7 @@ last scheduled result, and nothing is counted in the self-metrics except
   scrape would.
 - A name that no target in force has is answered `404`. `debug` takes one
   name and cannot be combined with `targets` (`400`). Below
-  `--web.debug=full` it is answered `403`.
+  `web.ui.debug: full` it is answered `403`.
 - The [Collectors page](DEBUGGING.md#debugging-on-the-collectors-page) makes the same scrape,
   with the target chosen from a list of the targets of the chosen
   collector, and can run an edited copy of the collector on what it fetched.
@@ -1071,7 +1071,7 @@ with:
   whether it is exported over OTLP. Once the target has been scraped, its
   name links to the series that the endpoint serves of it,
   `/static-targets?targets=<name>`
-  ([above](#the-static-targets-endpoint)). With `--web.debug=full` a *debug*
+  ([above](#the-static-targets-endpoint)). With `web.ui.debug: full` a *debug*
   link beside it scrapes it once now and reports each stage (`?debug=<name>`,
   [Debugging a static target](#debugging-a-static-target)). The target is
   shown as its `target` label and the log show it, with a credential in its
@@ -1107,7 +1107,7 @@ with:
     operator only, such as what an [`sshexec`](SSHEXEC.md) command wrote to
     stderr, are left out, as for a probe's caller
     ([What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told)),
-    unless `--web.debug` is `full`: the page is read by whoever may call
+    unless `web.ui.debug` is `full`: the page is read by whoever may call
     `/probe`.
   - A scrape that panicked shows `the scrape panicked; the exporter's log
     has the panic`; the panic's own text is only in the log.
@@ -1134,7 +1134,7 @@ targets come first, then the partial ones.
 - The page shows when it was served. Its Refresh button and auto-refresh
   selector fetch it again without reloading it (see
   [Refreshing](ENDPOINTS.md#refreshing) in Endpoints), and
-  `--web.status-refresh` sets how often it refreshes itself when its URL
+  `web.ui.status_refresh` sets how often it refreshes itself when its URL
   does not say.
 
 `?format=json` serves the same as JSON, for a script:

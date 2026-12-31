@@ -182,6 +182,10 @@ func httpSchemaKeys() []schemaKey {
 		// the source tree's request types, left out or written "" the type's
 		// families are on.
 		{key: "web.self_metrics.groups.types{}", document: "web:\n  self_metrics:\n    groups:\n      errors: true\n      # types\n" + testutil.MinimalConfig, at: "      # types\n", setting: "      types: {%s: false}\n", valid: "sql", invalid: "gopher", absent: true},
+		{key: "web.ui.debug", document: "web:\n  ui:\n    enabled: true\n    # ui\n" + testutil.MinimalConfig, at: "    # ui\n", setting: "    debug: %s\n", valid: "full", invalid: "loud", absent: true, empty: true},
+		{key: "web.ui.debug_until", document: "web:\n  ui:\n    enabled: true\n    # ui\n" + testutil.MinimalConfig, at: "    # ui\n", setting: "    debug_until: %s\n", valid: "2027-01-02T18:00:00Z", invalid: "tomorrow", absent: true, empty: true},
+		{key: "web.ui.status_refresh", document: "web:\n  ui:\n    enabled: true\n    # ui\n" + testutil.MinimalConfig, at: "    # ui\n", setting: "    status_refresh: %s\n", valid: "5m", invalid: "never", absent: true, empty: true},
+		{key: "web.ui.show_gone", document: "web:\n  ui:\n    enabled: true\n    # ui\n" + testutil.MinimalConfig, at: "    # ui\n", setting: "    show_gone: %s\n", valid: "30m", invalid: "later", absent: true},
 		{key: "otlp.compression", document: switchedOnOTLP, at: "  # otlp\n", setting: "  compression: %s\n", valid: "none", invalid: "zstd", absent: true, empty: true},
 		// Switched off, the block is unchecked by both: the schema held
 		// its compression to the values all the same.

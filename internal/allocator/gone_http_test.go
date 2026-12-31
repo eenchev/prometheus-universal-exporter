@@ -19,7 +19,8 @@ import (
 func goneAllocator(t *testing.T) (*Allocator, *fakeClock) {
 	t.Helper()
 	clock := newFakeClock()
-	a := New(nil, Options{HeartbeatInterval: 4 * time.Second, Clock: clock, Logger: testutil.QuietLogger(t), ShowGone: 10 * time.Minute})
+	a := New(nil, Options{HeartbeatInterval: 4 * time.Second, Clock: clock, Logger: testutil.QuietLogger(t)})
+	setShowGone(a, 10*time.Minute)
 	t.Cleanup(a.BeginShutdown)
 	return a, clock
 }
@@ -47,7 +48,7 @@ func wantGone(t *testing.T, what string, a *Allocator, want ...string) {
 
 // An exporter that stopped is drawn grey and one that stopped answering red,
 // each with when it was last heard from, without a heartbeat to bring it
-// about, until Options.ShowGone is over. They are no members: the status, its
+// about, until web.ui.show_gone is over. They are no members: the status, its
 // JSON and the metrics have none of them.
 func TestTheDiagramDrawsExportersThatWent(t *testing.T) {
 	a, clock := goneAllocator(t)
@@ -92,10 +93,10 @@ func TestAnExporterThatComesBackIsNoLongerGone(t *testing.T) {
 	wantGone(t, "with both back", a)
 }
 
-// Without Options.ShowGone nothing that went is drawn or remembered.
+// Without web.ui.show_gone nothing that went is drawn or remembered.
 func TestNothingGoneIsDrawnWhenOff(t *testing.T) {
 	a, clock := goneAllocator(t)
-	a.showGone = 0
+	setShowGone(a, 0)
 	beat(t, a, "r1")
 	clock.Advance(time.Minute)
 	wantGone(t, "off", a)

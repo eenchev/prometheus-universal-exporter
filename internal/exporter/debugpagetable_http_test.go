@@ -210,7 +210,7 @@ func TestTheDebugPageSaysProbeATarget(t *testing.T) {
 		}
 	}
 	server.SetDebug(DebugEdit)
-	requireContains(t, getPage(t, server, "/collectors?playground=1"), "A debug run of a target needs <code>--web.debug=full</code>")
+	requireContains(t, getPage(t, server, "/collectors?playground=1"), "A debug run of a target needs <code>web.ui.debug: full</code>")
 }
 
 // The series tables sort and mark as every sortable table of the pages

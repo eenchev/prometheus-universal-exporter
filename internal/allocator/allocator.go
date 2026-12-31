@@ -81,10 +81,6 @@ type Options struct {
 	// SameVersion is --members.same-version: a replica whose version is
 	// not Version is kept out of the member list (otherVersion).
 	SameVersion bool
-	// ShowGone is --web.show-gone, how long the status page's diagram draws
-	// an exporter or an allocator instance after it went (gone.go); 0 draws
-	// none.
-	ShowGone time.Duration
 	// SelfMetrics is --self-metrics.file's, SelfMetricsFile its
 	// path: which groups /metrics publishes, and the OTLP export of them,
 	// which the command runs.
@@ -133,8 +129,10 @@ type Allocator struct {
 	// goneMembers are the members forgotten of late, by name, for the
 	// status page's diagram alone (gone.go).
 	goneMembers map[string]goneInstance
-	// showGone is Options.ShowGone.
-	showGone time.Duration
+	// ui is web.ui of the configuration in force, or of none: whether the
+	// pages are served, their refresh, and how long the diagram draws what
+	// has gone (gone.go).
+	ui atomic.Pointer[model.UIConfig]
 	// proposed are the live members, sorted, and proposedAt is when they last
 	// changed. effective is the member list that allocation uses. It becomes
 	// proposed once proposed has held for the settle time. settled says it
@@ -457,7 +455,6 @@ func New(in *Inputs, opts Options) *Allocator {
 		inputs:            in,
 		members:           map[string]*member{},
 		goneMembers:       map[string]goneInstance{},
-		showGone:          opts.ShowGone,
 		draining:          map[drainKey]drain{},
 		bundles:           map[string]*allocapi.Bundle{},
 		collectorsOf:      map[string]map[string]bool{},
@@ -490,6 +487,7 @@ func New(in *Inputs, opts Options) *Allocator {
 	if a.logger == nil {
 		a.logger = slog.Default()
 	}
+	a.followUI(in)
 	a.otlpIdentity = OTLPResource(a.selfMetrics.OTLP, a.id).Identity()
 	if a.heartbeatInterval <= 0 {
 		a.heartbeatInterval = allocapi.DefaultHeartbeatInterval

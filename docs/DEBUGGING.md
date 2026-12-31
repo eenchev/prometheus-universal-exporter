@@ -285,17 +285,25 @@ collector silences.
 
 When a collector does not produce what it should, run it and read what
 happened step by step: the requests, the response, each stage, what was
-logged, and the series that a probe would have answered. One flag,
-`--web.debug` (the Helm chart's `server.debug`), sets how much is available:
+logged, and the series that a probe would have answered. One key of the
+configuration, `web.ui.debug`, sets how much is available:
 
-| `--web.debug` | What is served |
+```yaml
+web:
+  ui:
+    debug: full
+    debug_until: 2027-01-02T18:00:00Z   # optional: debugging ends by itself
+```
+
+| `web.ui.debug` | What is served |
 |---------------|----------------|
 | `off`, the default | None of it: the [Collectors page](AUTHENTICATION.md#probing-from-the-browser), `/collectors`, only probes, and `debug=true` on `/probe` and `debug=<name>` on `/static-targets` are answered `403`. |
 | `edit` | The [debug tools of the Collectors page](#debugging-on-the-collectors-page): a collector — the playground, written there, or one of the configuration by name — is run on a **pasted** response. Such a run fetches nothing, so it never shows more of a target than *Probe* does. `debug=true` and `debug=<name>` are still answered `403`. |
 | `full` | Everything `edit` serves, and what shows a target's answer: on the page, a *Debug* button beside *Probe* that fetches a target through a configured collector or scraping a static target; [`/probe?...&debug=true`](#debug-probes); and [`/static-targets?debug=<name>`](STATIC-TARGETS.md#debugging-a-static-target). The [status page](ENDPOINTS.md#status-page) shows each error whole, with the values of the answer it quotes and what it holds for the operator alone, such as an [`sshexec`](SSHEXEC.md) command's stderr, which below `full` it leaves out as a probe's caller is answered ([What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told)). |
 
-Any other value stops the exporter at startup, like any wrong flag (exit
-status 2). Every run is made by the same engine and reported in the same
+A reload applies it, without touching anything else
+([Switching the pages on and off](ENDPOINTS.md#switching-the-pages-on-and-off)).
+Any other value is an error of the configuration. Every run is made by the same engine and reported in the same
 terms, whichever way it was requested: as plain text by the two URLs, and as
 JSON by the page, which shows the text report too. Each run is counted in
 `http_exporter_debug_runs_total{kind, result}`
@@ -318,7 +326,7 @@ the server from the playground: see [Dangerous debug mode](#dangerous-debug-mode
 
 ### Debugging on the Collectors page
 
-With `--web.debug` at `edit` or `full`, `/collectors` also debugs a
+With `web.ui.debug` at `edit` or `full`, `/collectors` also debugs a
 collector. The list of the collectors then begins with the *Playground*,
 and a collector chosen has its YAML beside its form. A debug run shows the
 series that a probe would answer, a timeline of its requests and stages, the
@@ -420,7 +428,7 @@ instead, under the rules for the playground.
   (`tls.ca_file`, `password_file`, `bearer_token_file`, `known_hosts_file`,
   …) and a `login`. Each line is replaced by a comment that says what was
   dropped and why, such as
-  `# tls.ca_file dropped: the playground reads no file of the server's (--web.debug=dangerous lets it)`.
+  `# tls.ca_file dropped: the playground reads no file of the server's (web.ui.debug: dangerous lets it)`.
   A block left empty, such as a `tls:` that held only `ca_file`, is dropped
   with it, so that the copy loads. A block written in flow style,
   `tls: {ca_file: /etc/ca.pem, server_name: api.example}`, is written out
@@ -1025,7 +1033,7 @@ is sent.
 
 The OTLP endpoint test has a page of its own, `/debug/otlp`, which the
 sidebar of every page links under *OTLP* (*Test the endpoints*) while
-`--web.debug` is on and `otlp.enabled` has an endpoint. Testing the endpoint
+`web.ui.debug` is on and `otlp.enabled` has an endpoint. Testing the endpoint
 is independent of a run, so it is not on the Collectors page. Without OTLP export
 the sidebar has no *OTLP* group, and the page, opened by its address, says
 there is nothing to test.
@@ -1052,7 +1060,7 @@ there is nothing to test.
 - At `edit` the buttons are disabled.
 
 The playground is restricted beyond reading the response, because what it is
-given runs on the server. [`--web.debug=dangerous`](#dangerous-debug-mode)
+given runs on the server. [`web.ui.debug: dangerous`](#dangerous-debug-mode)
 lifts these restrictions:
 
 - **Python is never run.** A collector with `transform.type: python` or a
@@ -1227,7 +1235,7 @@ explains what holds for every run. A `distribution` has `count`, `sum`, and
 
 A refused collector is answered `422` with `error`, a malformed run `400`, a
 run that is too large `413`, and a fetch or a scrape below `full` `403`.
-With `--web.debug=dangerous` an answer also has `dangerous: true`.
+With `web.ui.debug: dangerous` an answer also has `dangerous: true`.
 
 The endpoint test is `POST /debug/otlp-test` with `X-Debug-Run` and a JSON
 body `{"signal": "metrics"}`, `{"signal": "logs"}` or
@@ -1239,11 +1247,17 @@ body `{"signal": "metrics"}`, `{"signal": "logs"}` or
 
 ### Dangerous debug mode
 
-`--web.debug=dangerous`, off by default, lets the playground do what a
+`web.ui.debug: dangerous`, off by default, lets the playground do what a
 configured collector does. It is for writing a collector whose script or
 files cannot otherwise be tried without putting it in the configuration. It
-shows everything `full` shows. The exporter logs at `warn` when it starts with it on. The playground
-then:
+shows everything `full` shows. The exporter logs at `warn` when it starts with it on.
+
+It takes effect only in an exporter that starts with it. A reload that sets
+it gives `full` instead and logs that at `warn`, so a change of a file never
+lets the pages of a running exporter run code. One that takes it out ends it
+until the next start, as `debug_until` does.
+
+The playground then:
 
 - **Runs Python**, both a `python` transform and a `pre_script`, as a
   configured collector's script runs. It uses the same worker pool and
@@ -1504,7 +1518,7 @@ A debug probe always goes to the target and leaves nothing behind:
   else in it that looks like a credential withheld. The panic is logged with
   its stack, and its slot is released as after any other trip.
 
-Below `--web.debug=full`, `debug=true` is answered `403` before the target
+Below `web.ui.debug: full`, `debug=true` is answered `403` before the target
 is contacted. When `web.basic_auth` is configured, a debug probe needs the
 same credentials as a probe. The report and the page's JSON both redact:
 

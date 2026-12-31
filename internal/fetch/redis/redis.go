@@ -655,7 +655,13 @@ func fetchRedis(ctx context.Context, target string, c *model.Collector, override
 	var doc redisDocument
 	err = dial.use(ctx, label, limit, c.Request.Username, password, own.DB, func(session *redisConn) error {
 		doc = redisDocument{Sentinel: sentinel}
-		return redisAsk(ctx, session, label, calls, &doc)
+		if err := redisAsk(ctx, session, label, calls, &doc); err != nil {
+			return err
+		}
+		if own.Sentinel == nil {
+			return nil
+		}
+		return redisStillPrimary(ctx, session, label, dial.address.hostPort, own.Sentinel.Master, doc.Info)
 	})
 	if err != nil {
 		return nil, err
@@ -773,6 +779,34 @@ func redisAsk(ctx context.Context, session *redisConn, label string, calls []red
 		doc.Commands[call.name] = value
 	}
 	return nil
+}
+
+// redisStillPrimary fails a scrape whose server, the primary the Sentinel
+// named, says it is a replica. A Sentinel that was cut off from the others,
+// or has not heard of a failover yet, goes on naming the primary before, whose
+// numbers would be taken for the primary's. Clients of a Sentinel are told to
+// ask the server itself for this reason. The role is INFO's, read in the
+// scrape already or asked for here. An account that may not run INFO, whose
+// collector sends commands alone, is not told the role, and its server is
+// taken at the Sentinel's word.
+func redisStillPrimary(ctx context.Context, session *redisConn, label, hostPort, master string, info map[string]map[string]any) error {
+	role, known := info["replication"]["role"]
+	if !known {
+		asked := redisDocument{}
+		var refused *redisError
+		if err := redisAsk(ctx, session, label, []redisCall{{args: []string{"INFO", "replication"}}}, &asked); errors.As(err, &refused) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		role = asked.Info["replication"]["role"]
+	}
+	if role != "slave" {
+		return nil
+	}
+	err := fmt.Errorf("the Sentinel names %s as the primary of %s, and that server says it is a replica: a failover is under way, or the Sentinel has not heard of one; if this lasts, compare what the other Sentinels answer to SENTINEL GET-MASTER-ADDR-BY-NAME %s", hostPort, master, master)
+	fetch.TraceUnusable(ctx, err)
+	return err
 }
 
 // redisDial makes a connection to address, over TLS when secure. cfg's

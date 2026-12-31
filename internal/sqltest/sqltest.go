@@ -30,8 +30,9 @@ type Result struct {
 	RowsErr error
 }
 
-// VersionQuery is how the mysql driver asks a server its version.
-const VersionQuery = "SELECT VERSION()"
+// VersionQuery is how the mysql driver asks a server its version and its
+// session's settings.
+const VersionQuery = "SELECT VERSION(), @@session.time_zone, @@system_time_zone, @@session.sql_select_limit"
 
 // Versions is how many times a connection asked the server its version
 // (VersionQuery) and was answered Version.
@@ -63,15 +64,16 @@ type DB struct {
 	// Closes, when set, is told each connection closed, without waiting for
 	// it to be read.
 	Closes chan struct{}
-	// Version is what SELECT VERSION() answers, which the mysql driver asks
-	// once on a connection: 8.0.36 when empty. The question is not recorded
+	// Version is the version VersionQuery answers, which the mysql driver asks
+	// once on a connection: 8.0.36 when empty, of a server whose time zone is
+	// UTC and which limits no SELECT. The question is not recorded
 	// among the queries, nor held by Block, unless Results answers it.
 	Version string
 	// ExecErr, when set, is what a statement that returns no rows fails
 	// with, nil for one that does not fail: a SET the server does not
 	// know, say.
 	ExecErr func(statement string) error
-	// versions counts the times SELECT VERSION() was asked.
+	// versions counts the times VersionQuery was asked.
 	versions atomic.Int64
 
 	pingErr   error
@@ -310,7 +312,7 @@ func (c *conn) QueryContext(ctx context.Context, statement string, named []drive
 		if version == "" {
 			version = "8.0.36"
 		}
-		return &rows{db: c.db, ctx: ctx, result: Result{Columns: []string{"VERSION()"}, Rows: [][]driver.Value{{version}}}}, nil
+		return &rows{db: c.db, ctx: ctx, result: Result{Columns: []string{"version", "zone", "system", "limit"}, Rows: [][]driver.Value{{version, "SYSTEM", "UTC", "18446744073709551615"}}}}, nil
 	}
 	c.db.queries = append(c.db.queries, Query{Statement: statement, Args: args})
 	result, ok := c.db.Results[statement]

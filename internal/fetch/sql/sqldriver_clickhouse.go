@@ -29,7 +29,8 @@ import (
 // deadline, when the driver cancels it: on the native protocol with a
 // cancel packet, and on http by ending the request, with the setting
 // cancel_http_readonly_queries_on_client_close=1 so the server then stops
-// the statement. protocol is native (port 9000, or 9440 with TLS) or http
+// the statement. A limit of the account's that would cut the answer short
+// fails the statement instead (clickHouseOverflowModes). protocol is native (port 9000, or 9440 with TLS) or http
 // (8123, or 8443 with TLS). compress is none, lz4 or zstd. secure turns on
 // TLS. On the http protocol, the driver's requests go to the target, never
 // through a proxy (clickHouseNoProxy).
@@ -110,6 +111,20 @@ func clickHousePort(options map[string]string) string {
 	return "9000"
 }
 
+// clickHouseOverflowModes are the settings that say what a statement past
+// one of the account's limits (max_rows_to_read, max_result_rows,
+// max_execution_time and the like) does. The server's default is throw, an
+// error. A profile that sets one to break, or any for group_by, has the
+// server answer with what it had read by then and say nothing of it: a
+// count of a part of the table, which nothing tells from the whole's. So
+// every statement is sent with throw. An account of readonly=1 may change no
+// setting, but may be sent those it has already. Its statements are refused
+// only when its profile has another mode.
+var clickHouseOverflowModes = []string{
+	"read_overflow_mode", "result_overflow_mode", "timeout_overflow_mode", "group_by_overflow_mode", "sort_overflow_mode",
+	"set_overflow_mode", "join_overflow_mode", "distinct_overflow_mode", "transfer_overflow_mode",
+}
+
 // clickHouseOptions is the configuration of a connection made with spec.
 func clickHouseOptions(spec *sqlConnectSpec) *clickhouse.Options {
 	options := &clickhouse.Options{
@@ -120,6 +135,9 @@ func clickHouseOptions(spec *sqlConnectSpec) *clickhouse.Options {
 		DialContext: clickHouseDial(spec),
 		ClientInfo:  clickhouse.ClientInfo{Products: []struct{ Name, Version string }{{Name: spec.appName}}},
 		DialTimeout: 30 * time.Second,
+	}
+	for _, mode := range clickHouseOverflowModes {
+		options.Settings[mode] = "throw"
 	}
 	if spec.options["protocol"] == "http" {
 		options.Protocol = clickhouse.HTTP

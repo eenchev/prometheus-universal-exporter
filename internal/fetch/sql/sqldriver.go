@@ -114,6 +114,11 @@ type sqlDriver struct {
 	// of its own: a 32-bit float widened to 64 bits, or a UUID or a bit field
 	// as bytes. A nil value is a NULL.
 	value func(v any, dbType string) (any, error)
+	// settle, when set, corrects the rows read, on the connection they were
+	// read on, where a value cannot be read without asking the server
+	// (mysql's TIMESTAMP in a time zone that is not UTC). It says whether it
+	// changed any.
+	settle func(ctx context.Context, conn *sql.Conn, result *sqlResult) (changed bool, err error)
 	// statement, when set, refuses a statement the driver would not run as
 	// the one statement it makes read-only, when the configuration is
 	// loaded.

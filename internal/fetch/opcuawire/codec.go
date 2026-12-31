@@ -191,12 +191,21 @@ func (d *decoder) strs() []string {
 	return out
 }
 
+// lastDateTime is the last DateTime there is, 9999-12-31T23:59:59Z, which
+// a server also writes as the largest number, for a time that never comes.
+const lastDateTime = 2650467743990000000
+
+// dateTime reads a DateTime; one of 1601 or before is the zero time (OPC
+// 10000-6 5.2.2.5). Its seconds are told apart from the rest: nanoseconds
+// since 1970 hold no time past 2262.
 func (d *decoder) dateTime() time.Time {
 	v := d.i64()
-	if v == 0 {
+	if v <= 0 {
 		return time.Time{}
 	}
-	return time.Unix(0, (v-epochOffset)*100).UTC()
+	const second = 10_000_000
+	v = min(v, lastDateTime) - epochOffset
+	return time.Unix(v/second, v%second*100).UTC()
 }
 
 // localizedText reads a localized text's text, without its locale.

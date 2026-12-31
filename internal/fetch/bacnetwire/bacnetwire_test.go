@@ -24,6 +24,8 @@ func TestApplicationValues(t *testing.T) {
 		"820440":               []bool{false, true, false, false},
 		"917a":                 uint64(122),
 		"a47c0c1503":           "2024-12-21",
+		"a47c0d0fff":           nil, // the 15th of the odd months
+		"a47c0c20ff":           nil, // the last day of December
 		"b40c1e2d00":           "12:30:45",
 		"b40c1effff":           "12:30:00",
 		"c400000003":           "analog-input:3",

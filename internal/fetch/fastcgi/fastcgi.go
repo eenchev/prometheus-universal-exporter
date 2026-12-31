@@ -159,7 +159,7 @@ func (f *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			return r
 		}, string(out.stderr)), "\uFFFD")))
 	}
-	resp.Body = &answerBody{Reader: io.MultiReader(reader, out), close: closeAll}
+	resp.Body = &answerBody{r: io.MultiReader(reader, out), ctx: ctx, close: closeAll}
 	return resp, nil
 }
 
@@ -357,9 +357,20 @@ func (o *stdoutReader) ended(err error) error {
 // answerBody is a FastCGI answer's body, which closes the connection when it
 // is closed.
 type answerBody struct {
-	io.Reader
+	r     io.Reader
+	ctx   context.Context
 	close func()
 	once  sync.Once
+}
+
+// Read reads the body. A read that fails because the request's context
+// ended, which closes the connection, says that it did.
+func (b *answerBody) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		err = withContextError(b.ctx, err)
+	}
+	return n, err
 }
 
 // Close closes the connection.

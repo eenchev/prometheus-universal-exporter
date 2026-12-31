@@ -42,7 +42,9 @@ func (k *kafkaCluster) logDirs(doc *kafkaDocument, failed func(error) bool) erro
 	// sizes are the replicas' sizes, futures, the copies a broker is
 	// moving to another directory, apart; topics the bytes by topic.
 	sizes, topics := map[kafkaReplica]int64{}, map[string]int64{}
-	answered := map[int32]bool{}
+	// broken are the brokers with a directory that has an error, which does not
+	// list the replicas it holds.
+	answered, broken := map[int32]bool{}, map[int32]bool{}
 	for id, err := range k.each(ids, func(id int32, conn *kafkaConn) error {
 		w := kafkaWriter{}
 		if partitions == nil {
@@ -103,6 +105,7 @@ func (k *kafkaCluster) logDirs(doc *kafkaDocument, failed func(error) bool) erro
 		mu.Lock()
 		defer mu.Unlock()
 		dirs[id], answered[id] = mine, true
+		broken[id] = slices.ContainsFunc(mine, func(d kafkaLogDirDoc) bool { return d.Error != "" })
 		maps.Copy(sizes, own)
 		for topic, size := range byTopic {
 			topics[topic] += size
@@ -136,7 +139,8 @@ func (k *kafkaCluster) logDirs(doc *kafkaDocument, failed func(error) bool) erro
 				p.SizeBytes = &size
 			}
 			for _, replica := range p.Replicas {
-				whole = whole && answered[replica]
+				_, listed := sizes[kafkaReplica{kafkaPartitionKey{t.Name, p.Partition}, replica}]
+				whole = whole && answered[replica] && (listed || !broken[replica])
 			}
 		}
 		if whole {

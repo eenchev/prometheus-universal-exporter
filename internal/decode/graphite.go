@@ -177,21 +177,16 @@ func parseGraphiteRender(body []byte, report *GraphiteReport) ([]*graphiteSeries
 	out := make([]*graphiteSeries, 0, len(raw))
 	seen := map[string]bool{}
 	for i, entry := range raw {
+		if entry.Target == "" && entry.Tags == nil {
+			return nil, model.Errorf("graphite render JSON: series %d: the series %s has no path", model.Position(i), model.Quoted(entry.Target))
+		}
 		s := &graphiteSeries{}
-		var err error
-		s.path, s.tags, err = parseGraphitePath(entry.Target, true)
-		if err != nil && entry.Tags != nil {
-			// The render API gave the tags itself, so a target that does
-			// not read as a tagged name is the series' name as it is.
-			s.path, s.tags, err = entry.Target, nil, nil
-		}
-		if err != nil {
-			return nil, model.Errorf("graphite render JSON: series %d: %w", model.Position(i), err)
-		}
+		s.path, s.tags = renderName(entry.Target, entry.Tags)
 		// The render API's own tags, when it gives them, are the series'
 		// tags as Graphite knows them, and a function such as alias() may
-		// have given the series a target that is not its path.
-		if entry.Tags != nil {
+		// have given the series a target that is not its path. Empty tags
+		// are none given: every series Graphite tags has a name.
+		if len(entry.Tags) > 0 {
 			s.tags = map[string]string{}
 			for name, value := range entry.Tags {
 				// A null is no value, and no tag.
@@ -228,6 +223,26 @@ func parseGraphiteRender(body []byte, report *GraphiteReport) ([]*graphiteSeries
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+// renderName is the path of a render target, and the tags it is written with.
+// given are the tags the render API gave the series, whose name says where
+// the path ends when the target is that name with its tags after it: a quote
+// or a bracket in it, as in disk.o'neil;dc=a, is then a character like any
+// other. A target that does not read as a tagged name, as alias() may make
+// one with "CPU; load", is the series' name as it is, whether or not the
+// render API gives tags, which graphite-web does since 1.1.
+func renderName(target string, given map[string]any) (string, map[string]string) {
+	if name, ok := given["name"].(string); ok && name != "" && strings.HasPrefix(target, name+";") {
+		if path, tags, err := parseGraphitePath(target, false); err == nil && path == name {
+			return path, tags
+		}
+	}
+	path, tags, err := parseGraphitePath(target, true)
+	if err != nil {
+		return target, map[string]string{"name": target}
+	}
+	return path, tags
 }
 
 // shownPoint is a point of the render API's answer that is not a [value,
@@ -389,7 +404,8 @@ func parseCarbonLine(line string, now time.Time) (string, map[string]string, gra
 }
 
 // parseGraphitePath splits a path from its tags, as Graphite writes a tagged
-// series: name;tag=value;tag=value. The tags always hold name. The path ends
+// series: name;tag=value;tag=value. The tags always hold name, the path,
+// which a tag called name does not replace, as in carbon. The path ends
 // at the first ;. In a render target that is the first one outside brackets
 // and quotes, because a function's name for its result, such as
 // movingAverage(cpu.load;env=prod,'5min'), holds its argument's tags, which
@@ -406,7 +422,7 @@ func parseGraphitePath(raw string, render bool) (string, map[string]string, erro
 	if path == "" {
 		return "", nil, model.Errorf("the series %s has no path", model.Quoted(raw))
 	}
-	tags := map[string]string{"name": path}
+	tags := map[string]string{}
 	for tagged {
 		var tag string
 		tag, rest, tagged = strings.Cut(rest, ";")
@@ -416,6 +432,7 @@ func parseGraphitePath(raw string, render bool) (string, map[string]string, erro
 		}
 		tags[name] = value
 	}
+	tags["name"] = path
 	return path, tags, nil
 }
 
@@ -474,7 +491,7 @@ func (s *graphiteSeries) document(cfg model.GraphiteConfig, now time.Time) (map[
 	sort.SliceStable(points, func(i, j int) bool { return points[i].time < points[j].time })
 	newest := points[len(points)-1]
 	if maxAge := time.Duration(cfg.MaxAge); maxAge > 0 {
-		if age := now.Sub(unixTime(newest.time)); age > maxAge {
+		if secondsSince(newest.time, now) > maxAge.Seconds() {
 			return nil, "stale"
 		}
 	}
@@ -502,11 +519,11 @@ func (s *graphiteSeries) document(cfg model.GraphiteConfig, now time.Time) (map[
 	}, ""
 }
 
-// unixTime is a time in Unix seconds, fractions kept, without the overflow
-// that multiplying it into nanoseconds has past the year 2262.
-func unixTime(seconds float64) time.Time {
-	whole, fraction := math.Modf(seconds)
-	return time.Unix(int64(whole), int64(fraction*float64(time.Second)))
+// secondsSince is how many seconds before now a time in Unix seconds is. It
+// is counted in floats, since a time a server or a file chose may be one that
+// neither an int64 nor a time.Time holds.
+func secondsSince(at float64, now time.Time) float64 {
+	return float64(now.Unix()) - at + float64(now.Nanosecond())/float64(time.Second)
 }
 
 // reduceGraphitePoints is decoder.graphite.value applied to points, which
@@ -527,6 +544,15 @@ func reduceGraphitePoints(how string, points []graphitePoint) float64 {
 			sum += p.value
 		}
 		if how == "avg" {
+			if math.IsInf(sum, 0) {
+				// The sum is past what a float holds, and the average, which
+				// lies between the points, is not.
+				mean := 0.0
+				for _, p := range points {
+					mean += p.value / float64(len(points))
+				}
+				return mean
+			}
 			return sum / float64(len(points))
 		}
 		return sum

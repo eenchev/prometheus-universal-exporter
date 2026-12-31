@@ -171,6 +171,9 @@ func FetchOverHTTP(ctx context.Context, target string, c *model.Collector, overr
 		TraceUnsent(ctx, requestMethod(c, overrides), u.String(), nil, time.Now(), "error: "+err.Error(), nil, 0)
 		return nil, err
 	}
+	if guard, ok := ctx.Value(PolicyGuardKey{}).(*PolicyGuard); ok {
+		guard.formPost = overrides.FormPost
+	}
 	// Every request the trip sends from here on, its login's, its
 	// redirects' and its retries' among them, waits for its turn under the
 	// rate limit (ratelimit.go).

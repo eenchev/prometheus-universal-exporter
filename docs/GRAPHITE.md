@@ -76,13 +76,16 @@ another request type. When the expressions together are too long for a URL
 that every proxy passes (over 2 KiB encoded), the same parameters go as a
 form with `POST` instead, which graphite-web and carbonapi read alike. The
 `POST` is retried as a `GET` would be, because it only reads, and the per-request
-`http_method` label says `POST`. Which method a collector uses depends only
+`http_method` label says `POST`. With `follow_redirects`, a `301` or `302`,
+such as one from `http` to `https`, has the form posted again to
+[a trusted destination](REQUESTS-CONNECTIONS.md#what-a-followed-redirect-carries). Which method a collector uses depends only
 on its expressions, so it never changes from one scrape to the next.
 
 Every expression is checked when the configuration loads — not empty, its
 quotes closed, its brackets balanced, and listed once — so a typo stops the
-exporter instead of failing every scrape. Inside quotes, `\` escapes the next
-character, as in Graphite: `'it\'s'` is one string. Graphite's functions are
+exporter instead of failing every scrape. `\` escapes the next character, as
+in Graphite: `'it\'s'` is one string, and `disk.o\'neil` asks for the series
+`disk.o'neil`. Graphite's functions are
 not checked: graphite-web and carbonapi differ, and an unknown function is the
 render API's to refuse, which fails the probe with Graphite's own message.
 
@@ -407,12 +410,13 @@ lines: it only pulls. Its keys:
 - When the expressions a request carries, as configured and URL-encoded with
   `&target=` each, exceed 2048 bytes, the request MUST instead be a `POST` of
   the same parameters as an `application/x-www-form-urlencoded` body, with no
-  query in the URL, retried as a `GET` would be. The `http_method` label MUST
+  query in the URL, retried as a `GET` would be, and posted again by a
+  followed `301` or `302`. The `http_method` label MUST
   say which method, decided by the expressions alone, so it never changes
   between scrapes of one collector or static target.
 - Every expression MUST be checked at load: not empty, no control character,
   quotes closed and brackets balanced, a quoted bracket not counted and a
-  backslash inside quotes escaping the character after it; an expression
+  backslash, inside quotes or out, escaping the character after it; an expression
   listed twice, surrounding whitespace aside, MUST be refused naming both.
   Graphite functions MUST NOT be checked, since render APIs differ in them.
   `from` and `until` MUST NOT hold whitespace.

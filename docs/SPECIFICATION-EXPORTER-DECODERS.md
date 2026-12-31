@@ -1984,8 +1984,11 @@ quotes, so a function's result named after a tagged argument,
 `movingAverage(cpu.load;env=prod,'5min')`, keeps that name as its path, while
 the path of a carbon line may hold either, `disk.o'neil;dc=a`; the tags after it MUST then be split on every `;`, since a
 tag value may hold a quote or a bracket, `owner=o'neil`, which MUST NOT swallow
-the tags after it; a render target that does not read as a tagged name but whose
-tags the render API gave MUST be kept as its name. The
+the tags after it. A render target that is the `name` among the tags the
+render API gave, followed by `;` and tags, MUST be split after that name,
+whatever quote or bracket it holds; one that does not read as a tagged name,
+such as `alias()` can make, MUST be kept as its name. A tag called `name`
+after a path MUST NOT replace the path as `name`, as in carbon. The
 decoder MUST produce one document for every transform:
 
 ```json
@@ -1994,7 +1997,7 @@ decoder MUST produce one document for every transform:
 ```
 
 - `path` MUST be the series' name without tags; `segments` it split on dots;
-  `tags` the render API's tags when it gives them, else those of the tagged
+  `tags` the render API's tags when it gives any, else those of the tagged
   name, always holding `name`, the path when the render API's tags lack it.
 - `points` MUST be every point with a finite value and time, oldest first,
   points for one time kept in the order read. A `null`, NaN or infinite value
@@ -2003,7 +2006,8 @@ decoder MUST produce one document for every transform:
   document.
 - `value` MUST be the points reduced by `decoder.graphite.value`: `last`, the
   default, the newest point, the last read among points for one time; or
-  `max`, `min`, `avg` or `sum` over every point. `time` MUST be the newest
+  `max`, `min`, `avg` or `sum` over every point, an `avg` being finite also
+  when the points' sum is past the float range. `time` MUST be the newest
   point's time in Unix seconds. Samples MUST NOT be exported with it as a
   timestamp.
 - A series whose newest point is older than `decoder.graphite.max_age`, when
@@ -2013,7 +2017,7 @@ decoder MUST produce one document for every transform:
   left out; one with the same path and other points or tags MUST be kept.
 - Series MUST keep the order the answer or the file gave them.
 - A malformed answer — a point that is not two numbers, a series without a
-  path, a tag that is not `name=value`, anything but blanks after the list —
+  path, a carbon line's tag that is not `name=value`, anything but blanks after the list —
   MUST fail the decode, naming the series where there is one. A line that is
   not a carbon line MUST fail it naming the line number, unless
   `decoder.graphite.invalid_lines` is `skip`, when it MUST be left out and

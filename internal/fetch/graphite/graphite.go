@@ -298,11 +298,12 @@ func graphiteQuery(c *model.Collector, overrides fetch.RequestOverrides) (url.Va
 		}
 	}
 	from, until := own.From, own.Until
-	if overrides.From != "" {
-		from = strings.TrimSpace(overrides.From)
+	// A static target's may be blank, which is none of its own.
+	if own := strings.TrimSpace(overrides.From); own != "" {
+		from = own
 	}
-	if overrides.Until != "" {
-		until = strings.TrimSpace(overrides.Until)
+	if own := strings.TrimSpace(overrides.Until); own != "" {
+		until = own
 	}
 	return url.Values{"target": targets, "from": {from}, "until": {until}, "format": {"json"}}, nil
 }
@@ -366,8 +367,9 @@ func checkGraphiteWindow(window string) error {
 
 // checkGraphiteExpression checks that an expression is one Graphite could
 // parse as a whole: not empty, with closed quotes and balanced brackets.
-// Inside quotes, a backslash escapes the next character, as in Graphite's
-// grammar: 'it\'s' is one string.
+// A backslash escapes the next character, as in Graphite's grammar, inside
+// quotes, where 'it\'s' is one string, and in a path, where disk.o\'neil is
+// how the series disk.o'neil is asked for.
 // It does not know Graphite's functions, which differ between graphite-web
 // and carbonapi. The render API refuses an unknown function.
 func checkGraphiteExpression(expression string) error {
@@ -384,7 +386,7 @@ func checkGraphiteExpression(expression string) error {
 			return errors.New("has a control character in it")
 		case escaped:
 			escaped = false
-		case quote != 0 && r == '\\':
+		case r == '\\':
 			escaped = true
 		case quote != 0:
 			if r == quote {

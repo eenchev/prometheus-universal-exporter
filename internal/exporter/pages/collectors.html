@@ -2310,10 +2310,11 @@ async function showCollector() {
 // that scrapes it, and the debug probe's URL; for a static target, the
 // /static-targets URL and its curl. Each is made from the form as it now
 // stands and shown in a box, so it can be selected where the browser does
-// not let the page copy. The URLs are absolute, resolved as the page's own
-// requests are, so a proxy's path prefix is kept. A credential is never put
-// in: with web.basic_auth on, curl is given -u USER, which asks for the
-// password, and the job a basic_auth to fill in.
+// not let the page copy; the button pressed, clicked again, hides the box.
+// The URLs are absolute, resolved as the page's own requests are, so a
+// proxy's path prefix is kept. A credential is never put in: with
+// web.basic_auth on, curl is given -u USER, which asks for the password, and
+// the job a basic_auth to fill in.
 const basicAuth = document.querySelector("main").hasAttribute("data-basic-auth");
 const shellQuoted = (text) => "'" + text.replaceAll("'", "'\\''") + "'";
 const yamlQuoted = (text) => "'" + text.replaceAll("'", "''") + "'";
@@ -2343,14 +2344,17 @@ function copier(box, texts) {
   };
   for (const button of buttons) {
     button.addEventListener("click", async () => {
-      shown = button.dataset.copy;
+      const which = button.dataset.copy;
+      shown = shown === which ? "" : which;
       const text = refresh()[shown];
+      if (shown === "") return;
       if (!navigator.clipboard || !navigator.clipboard.writeText) { say("Select the text below to copy it."); return; }
       try {
         await navigator.clipboard.writeText(text);
-        say("Copied the " + button.dataset.what + ".", true);
+        // A click that came while the browser copied has the last word.
+        if (shown === which) say("Copied the " + button.dataset.what + ".", true);
       } catch (error) {
-        say("The browser did not let the page copy it; select the text below.");
+        if (shown === which) say("The browser did not let the page copy it; select the text below.");
       }
     });
   }

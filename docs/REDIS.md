@@ -166,7 +166,13 @@ not the servers' account: a Sentinel's `requirepass` is its own. Without
 written as `sentinel monitor` names it, and takes no placeholder;
 `username` needs `password_file` beside it.
 
-A master that the Sentinel does not know fails the scrape, saying so.
+A master that the Sentinel does not know fails the scrape, saying so. So does
+a server that says it is a replica: a Sentinel cut off from the others, or
+asked in the middle of a failover, still names the primary before, whose
+numbers would pass for the primary's. The role is read from `INFO`, and
+`INFO replication` is sent for it when the collector's own sections lack it.
+An account that may not run `INFO` is not told the role, and the server is
+then read at the Sentinel's word.
 
 - The primary that the Sentinel names is held to `allowed_targets` and
   `denied_targets` as the target is, before it is dialed and at the address
@@ -187,7 +193,9 @@ before the next:
 
 - `INFO <section>` for each of `info_sections`, or `INFO` alone when neither
   `info_sections` nor `commands` is set;
-- each of `commands`, in order.
+- each of `commands`, in order;
+- with `sentinel`, `INFO replication`, when no `INFO` before it told the
+  server's role.
 
 A collector of `commands` alone therefore sends no `INFO`; give it
 `info_sections` too for both. The connection is closed when the scrape is
@@ -508,6 +516,7 @@ a scrape is labelled `url="redis://host:port/db"` (`rediss://` over TLS) and:
 | `the document of the replies is ... bytes as JSON, larger than the response limit ...` | The replies hold control characters JSON escapes: raise `max_response_bytes`, or ask for less. |
 | `... sends CONFIG, which is not among the read-only commands a redis collector may send` | Only the [listed commands](#commands) are taken. |
 | `INFO keyspace ...: the server answered no section` | The section's name: `INFO everything` lists those the server has. |
+| `the Sentinel names ... as the primary of ..., and that server says it is a replica ...` | A failover is under way, and the next scrapes read the new primary. If it lasts, that Sentinel is cut off from the others: check it, or name another as the target. |
 | `LLEN ...: the server answered: WRONGTYPE ...` | The key holds another kind of value: `TYPE` says which. |
 | `... the replies are larger than the response limit ...` | Raise `max_response_bytes`, or ask for fewer sections or smaller replies. |
 | `TLS handshake with ...: ... certificate signed by unknown authority` | Name the server's CA in `tls.ca_file`. |
@@ -555,7 +564,8 @@ lists, handed to the transforms as one JSON document. Its keys:
   `SELECT` when `db` is not `0`, then `INFO <section>` for each entry of
   `info_sections`, one command each, or `INFO` alone when `info_sections`
   and `commands` are both unset, and then each entry of `commands`. A
-  collector with `commands` and no `info_sections` MUST send no `INFO`.
+  collector with `commands` and no `info_sections` MUST send no `INFO` but
+  the one `sentinel` asks for the role with.
   Each command MUST be answered before the next is sent. An error reply to
   any of them MUST fail the scrape with the command and the server's text,
   `AUTH`'s password written `***`.
@@ -611,7 +621,10 @@ lists, handed to the transforms as one JSON document. Its keys:
   at the address answered as it reads a target, with the collector's
   account. A nil or empty answer MUST fail the scrape saying the Sentinel
   knows no primary of that name; an answer that is no address and port
-  MUST fail it saying so. The primary MUST be held to the target lists
+  MUST fail it saying so. A server whose INFO gives its role as `slave` MUST
+  fail the scrape saying the Sentinel named a replica; `INFO replication`
+  MUST be sent after the scrape's own commands when none of them gave the
+  role, and an error reply to it MUST be ignored. The primary MUST be held to the target lists
   as the target is, before it is dialed and at the address dialed, and
   one refused MUST never be connected to. Over TLS both connections MUST
   speak it, the primary's certificate verified for `tls.server_name` or

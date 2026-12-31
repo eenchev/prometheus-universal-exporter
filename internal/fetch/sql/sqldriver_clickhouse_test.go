@@ -44,6 +44,15 @@ func TestTheClickHouseDriver(t *testing.T) {
 		options.Settings["readonly"] != 1 || options.Auth.Username != "metrics" || options.Auth.Password != "p@ss:w/rd?" || options.Auth.Database != "app" || options.Addr[0] != "127.0.0.1:8443" {
 		t.Errorf("%+v", options)
 	}
+	// A limit of the account's fails a statement, on either protocol, rather
+	// than cut its answer.
+	for _, sent := range []*clickhouse.Options{options, clickHouseOptions(sqlSpec(t, "9000", nil, nil))} {
+		for _, mode := range []string{"read_overflow_mode", "result_overflow_mode", "timeout_overflow_mode", "group_by_overflow_mode"} {
+			if sent.Settings[mode] != "throw" {
+				t.Errorf("%s is sent as %v", mode, sent.Settings[mode])
+			}
+		}
+	}
 	f := newSQLFixture(t)
 	c := f.collector(t, "db", fetch.SQLDriverClickHouse, "SELECT 1 AS one", func(r *model.RequestConfig) {
 		testutil.EditOwn(r, func(o *SQLConfig) { o.Options = map[string]string{"protocol": "http"} })

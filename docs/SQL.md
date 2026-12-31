@@ -260,8 +260,9 @@ waiting for even if the cancel is lost, or, with `mysql`, never sent:
 - `mysql`: `SET SESSION max_execution_time`, in milliseconds, on MySQL 5.7.8
   and later, where it bounds a `SELECT`, and
   `SET SESSION max_statement_time`, in seconds, on MariaDB 10.1.1 and later.
-  The server's kind and version are queried once per connection,
-  `SELECT VERSION()`, when its first statement runs.
+  The server's kind and version are queried once per connection, with its
+  time zone and `sql_select_limit`, when its first statement runs. A server
+  that refuses those, as a proxy may, is asked `SELECT VERSION()` alone.
   - A server older than its variable, or whose version reads as neither
     MySQL's nor MariaDB's, is set nothing, instead of having every scrape
     refused over a variable it does not know.
@@ -487,7 +488,7 @@ not apply: the driver reads the values, and there is no body to decode.
 | a MySQL `BIT` | the whole number its bits are |
 | a decimal (`NUMERIC`, `DECIMAL`, `NUMBER`, `MONEY`; Snowflake's `NUMBER`, which its driver names `FIXED`, and `DECFLOAT`), which drivers give as text | the number it writes, or its text when it writes none: PostgreSQL writes `money` with its currency, `$12.34`, so cast it there, `amount::numeric` |
 | a boolean | `1` or `0` |
-| a date or a timestamp (`DATE`, `DATETIME`, `TIMESTAMP`) | its Unix time in seconds, with the fraction; PostgreSQL's `infinity` and `-infinity`, which are no time, the text; a MySQL zero date, `0000-00-00`, which is no date, nothing, as for `NULL` |
+| a date or a timestamp (`DATE`, `DATETIME`, `TIMESTAMP`) | its Unix time in seconds, with the fraction; PostgreSQL's `infinity` and `-infinity`, which are no time, the text; a MySQL zero date, `0000-00-00`, which is no date, nothing, as for `NULL`. One that holds no time zone is read as UTC: see [Dates and time zones](#dates-and-time-zones) |
 | a time of day (`TIME`, `TIMETZ`, ClickHouse's `Time` and `Time64`) | the seconds since midnight, with the fraction, as its clock reads where it was written: `13:45:30.5` is `49530.5`; a MySQL `TIME`, a duration, may be negative or past 24 hours, `-01:00:00` is `-3600` |
 | text, or a UUID (SQL Server's `UNIQUEIDENTIFIER` too) | the text |
 | binary data | its text when it is UTF-8; otherwise the scrape fails, naming the column |
@@ -503,10 +504,54 @@ value.
   returned. A `csv` rule reads it as it reads one `NULL` in some rows, not as
   a column that the response lacks (see
   [When a metric cannot be extracted](METRICS.md#when-a-metric-cannot-be-extracted)).
+- A server that is set to cut an answer short does not get to do so
+  unnoticed, as the rows, a count or a sum would be too small with nothing to
+  say it:
+  - `mysql`: a server's `sql_select_limit` is taken off the exporter's
+    connections, so that `max_rows`, which fails the scrape, is the bound.
+  - `clickhouse`: an account's limits (`max_rows_to_read`, `max_result_rows`,
+    `max_execution_time`) fail the statement, whatever the
+    `..._overflow_mode` settings of its profile say. An account whose profile
+    is `readonly=1` may change no setting, so with one of those modes set to
+    `break` it is refused (`Cannot modify 'read_overflow_mode' setting in
+    readonly mode`): take the mode out of its profile.
+  - `skip_unavailable_shards` of a ClickHouse profile is left as it is. With
+    it, a query of a `Distributed` table answers without the shards that are
+    down, so select `uniqExact(hostName())` beside a count to tell.
 - A column without a name (`SELECT count(*) FROM jobs` in SQL Server) and two
   columns with one name fail the scrape: name each with `AS`.
 - A statement that returns no row leaves every rule without a value, like a
   response with no item.
+
+### Dates and time zones
+
+A metric of a time is Unix time, so a rule such as `time() - backup_finished`
+needs the instant and not what a clock on the wall read. A column whose type
+says which instant it is gives it whatever zone the server is in:
+PostgreSQL's `timestamptz`, SQL Server's `datetimeoffset`, a `TIMESTAMP WITH
+TIME ZONE`, ClickHouse's `DateTime`, and MySQL's `TIMESTAMP`.
+
+A type without a zone (`timestamp` in PostgreSQL, `DATETIME` in MySQL,
+`datetime` and `datetime2` in SQL Server, `DATE` everywhere) says only what a
+clock read, and is read as UTC. That is right for an application that writes
+UTC. On a server in another zone, a local time, which is also what `NOW()`
+in MySQL, `localtimestamp` in PostgreSQL and `GETDATE()` in SQL Server give,
+comes out hours wrong. Convert it in the statement, which knows the zone:
+
+| Database | A local time as Unix time |
+| --- | --- |
+| MySQL, MariaDB | `UNIX_TIMESTAMP(finished)` |
+| PostgreSQL | `finished AT TIME ZONE 'Europe/Sofia'` |
+| SQL Server | `finished AT TIME ZONE 'FLE Standard Time'` |
+
+MySQL writes a `TIMESTAMP` by the clock of the session's zone and does not
+say which that is. When that zone is not UTC, the exporter asks the server on
+the same connection, after the statement, which instants the hours of the
+rows' `TIMESTAMP` columns are, with `UNIX_TIMESTAMP`. It does not put the
+session in UTC, which would change what `NOW()` and `CURDATE()` mean in your
+statement. In the hour that repeats when the clocks go back, the server
+cannot tell the first from the second either; `UNIX_TIMESTAMP(finished)` of
+the column itself can.
 
 ## Authentication
 
@@ -1311,8 +1356,9 @@ of objects, one a row, of its columns by name. Its keys:
   `postgres` MUST also set `statement_timeout` to the time left, in the
   transaction; `mysql` MUST set `max_execution_time` to it on MySQL 5.7.8
   and later and `max_statement_time` on MariaDB 10.1.1 and later, by the
-  version the server gives when asked once on each connection (`SELECT
-  VERSION()`, MariaDB's `5.5.5-` prefix skipped), and nothing on an older
+  version the server gives when asked once on each connection, with the
+  session's time zone and `sql_select_limit`, or, of a server that refuses
+  those, alone (`SELECT VERSION()`, MariaDB's `5.5.5-` prefix skipped), and nothing on an older
   server or one whose version reads as neither, so that no scrape is
   refused over a variable the server does not know; a server that refuses
   the variable as unknown (MySQL's error 1193) MUST have the statement run
@@ -1325,13 +1371,20 @@ of objects, one a row, of its columns by name. Its keys:
   reported as the deadline coming first though the scrape's own deadline is a moment away. `postgres`'s cancel request MUST go through the exporter's dialer,
   under the policy, to the address the statement's connection reached, and
   to no other.
+- **Whole answers.** `mysql` MUST take a server's `sql_select_limit` off each
+  connection, a refusal of it ignored, and `clickhouse` MUST send `throw` as
+  every `..._overflow_mode` that has a statement past a limit answered in
+  part, so that an answer cut short by the server fails the scrape.
 - **Rows.** Integers and floating-point numbers MUST be numbers, a 32-bit
   float the shortest decimal that is that float, whether the driver widens it
   to 64 bits or not, and a MySQL `BIT` its whole number; the text of
   a column of a numeric type, a decimal (Snowflake's `FIXED` and `DECFLOAT`
   included), the number it writes, or its text
   when it writes none; a boolean 1 or 0; a date or a timestamp its Unix time
-  in seconds with the fraction, and a MySQL zero date as a `NULL`; a time of
+  in seconds with the fraction, one that holds no time zone read as UTC, and
+  a MySQL zero date as a `NULL`; a MySQL `TIMESTAMP` of a session whose time
+  zone is not UTC the instant it is, which the server MUST be asked on the
+  same connection, the session's zone left as it is; a time of
   day (`TIME`, `TIMETZ`, ClickHouse's `Time` and `Time64`), whether the
   driver gives it as a time, as text or as a duration, the seconds since midnight with the fraction, as
   its clock reads where it was written (a MySQL `TIME`, a duration, MAY be

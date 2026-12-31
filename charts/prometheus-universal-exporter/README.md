@@ -1032,6 +1032,7 @@ The exporter's flags are set through chart values. Every flag a serving exporter
 | `selfMetrics.path` | `--web.self-metrics-path` | `/self-metrics` |
 | `server.pythonPath` | `--python.path` | `/usr/local/bin/python3` |
 | `server.logLevel` | `--log.level` | `info` |
+| `server.logTraceId` | `--log.trace-id` | off |
 | `server.probeTimeoutOffset` | `--probe.timeout-offset` | unset: the exporter's `500ms` |
 | `server.probeDefaultTimeout` | `--probe.default-timeout` | unset: the exporter's `30s` |
 | `server.probeMaxTimeout` | `--probe.max-timeout`, a positive Go duration | unset: the exporter's `5m` |
@@ -1061,6 +1062,8 @@ The exporter's flags are set through chart values. Every flag a serving exporter
 `server.listenAddress` also sets the container port, so the listener and the probes cannot drift apart. Its host may be empty, as in `:8080`, a wildcard such as `0.0.0.0:8080` or `[::]:8080`, or a pod address. A loopback host (`127.x.x.x`, `localhost` or `[::1]`) fails rendering, because neither the kubelet's probes nor the Service can reach it.
 
 `server.pythonPath` is the interpreter the `python` transform uses. Its default is where the exporter image, whose Python is `python:3.12-slim`'s, has it, so override it only for a custom image. `server.logLevel` is one of `debug`, `info`, `warn` and `error`; anything else fails rendering.
+
+`server.logTraceId` writes the trace id of its probe or static target scrape, as `trace_id`, on each log line of one, so that the lines of one probe can be found together. The id does not mean that the trace was exported (see [Trace ids](../../docs/LOGGING.md#trace-ids)). The flag is rendered only when `true`, so older images still start.
 
 `server.probeTimeoutOffset` is how much of Prometheus's scrape timeout (a monitor's `scrapeTimeout`) a probe leaves unused. A slow target or a hung file read is then answered with the exporter's own error before Prometheus gives up (see [Probe deadlines](../../docs/RUNNING.md#probe-deadlines)). It takes a Go duration of zero or more. When it is empty, the flag is not rendered, so the exporter's default applies and an image older than the flag still starts. Set it only with an image that has the flag.
 
@@ -2454,7 +2457,7 @@ Whole numbers inside the other Kubernetes structures the chart passes through, s
 | `neg` | object | disabled | GKE Network Endpoint Group annotations on the Service. |
 | `ingress` | object | disabled | Class, hosts, paths, TLS and annotations. Needs `webAuth` or `exposure.allowWithoutWebAuth`; see [Exposing the exporter](#exposing-the-exporter). |
 | `exposure.allowWithoutWebAuth` | boolean | `false` | Lets `ingress.enabled`, and `service.type` `NodePort` or `LoadBalancer`, render without `webAuth`, for callers authenticated where the chart cannot see it; see [Exposing the exporter](#exposing-the-exporter). |
-| `server` | object | see [Exporter flags](#exporter-flags) | Exporter flags: `listenAddress`, `pythonPath`, `logLevel`, `probeTimeoutOffset`, `probeDefaultTimeout`, `probeMaxTimeout`, `probeMaxConcurrent`, `pythonMaxWorkers`, `pythonMaxIdleWorkers`, `pythonIdleTimeout`, `shutdownTimeout`, `shutdownDelay`, `enableLifecycle`, `debug`, `gzipLevel`, `statusRefresh`, `allowedHosts`, `allocatorCapacity`, `configWatchInterval`, `expandEnv`. |
+| `server` | object | see [Exporter flags](#exporter-flags) | Exporter flags: `listenAddress`, `pythonPath`, `logLevel`, `logTraceId`, `probeTimeoutOffset`, `probeDefaultTimeout`, `probeMaxTimeout`, `probeMaxConcurrent`, `pythonMaxWorkers`, `pythonMaxIdleWorkers`, `pythonIdleTimeout`, `shutdownTimeout`, `shutdownDelay`, `enableLifecycle`, `debug`, `gzipLevel`, `statusRefresh`, `allowedHosts`, `allocatorCapacity`, `configWatchInterval`, `expandEnv`. |
 | `terminationGracePeriodSeconds` | integer | unset | The pod's grace period; see [Shutting down](#shutting-down). |
 | `preStop` | object | unset | The exporter container's preStop hook, a Kubernetes lifecycle handler: an exec, an HTTP GET or a sleep; see [Shutting down](#shutting-down). |
 | `env` / `envFrom` | array | `[]` | Container environment, in the Kubernetes shapes. |

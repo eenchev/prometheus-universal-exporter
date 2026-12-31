@@ -153,6 +153,9 @@ spec:
             - --config.expand-env
             {{- end }}
             - {{ printf "--log.level=%s" (include "prometheus-universal-exporter.logLevel" .) | quote }}
+            {{- if .Values.server.logTraceId }}
+            - --log.trace-id
+            {{- end }}
             {{- if .Values.server.enableLifecycle }}
             - --web.enable-lifecycle
             {{- end }}

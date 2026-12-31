@@ -40,6 +40,7 @@
   "--config.expand-env" "set server.expandEnv instead"
   "--static-targets.expand-env" "set staticTargets.expandEnv instead, or allocator.staticTargets.expandEnv with the allocator"
   "--log.level" "set server.logLevel instead"
+  "--log.trace-id" "set server.logTraceId instead"
   "--probe.timeout-offset" "set server.probeTimeoutOffset instead"
   "--probe.default-timeout" "set server.probeDefaultTimeout instead"
   "--probe.max-timeout" "set server.probeMaxTimeout instead"

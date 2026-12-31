@@ -37,7 +37,7 @@ func (s *Server) scrapeTargetSince(ctx context.Context, cfg *model.Config, gener
 // on the static targets endpoint. With export_via_otlp, it also queues it for
 // OTLP under the target's own resource (statictargetsendpoint.go).
 func (s *Server) scrapeStaticTarget(ctx context.Context, target model.StaticTarget, cfg *model.Config, generation uint64, c *model.Collector) {
-	sc := &staticScrape{s: s, target: target, cfg: cfg, c: c, start: time.Now()}
+	sc := &staticScrape{s: s, ctx: ctx, target: target, cfg: cfg, c: c, start: time.Now()}
 	// A static target scrape runs on a goroutine of the scrape loop. A panic
 	// there would take the whole exporter down, not just one scrape as a
 	// probe's panic does (probeflight.go). The panic is logged and the scrape
@@ -92,14 +92,17 @@ func (s *Server) scrapeStaticTarget(ctx context.Context, target model.StaticTarg
 			sc.count(func(st *serverStats) { st.cacheMisses++ })
 		}
 		trip = s.collect(ctx, job)
-		s.settleBackoff(turn, sc.rec.read, trip, sc.log.attrs)
+		s.settleBackoff(ctx, turn, sc.rec.read, trip, sc.log.attrs)
 	}
 	sc.ended(trip)
 }
 
 // staticScrape is the state of one scrape of scrapeStaticTarget.
 type staticScrape struct {
-	s      *Server
+	s *Server
+	// ctx is the scrape's, with its trace once begin made it, for the lines
+	// logged of the scrape.
+	ctx    context.Context
 	target model.StaticTarget
 	cfg    *model.Config
 	c      *model.Collector
@@ -131,7 +134,7 @@ type staticScrape struct {
 // recoverPanic logs a panic of the scrape, and ends the scrape as failed.
 func (sc *staticScrape) recoverPanic() {
 	if recovered := recover(); recovered != nil {
-		sc.s.logger.Error("static target scrape panicked", "target", sc.target.Name, "collector", sc.c.Name, "panic", panicText(recovered), "stack", string(debug.Stack()))
+		sc.s.logger.ErrorContext(sc.ctx, "static target scrape panicked", "target", sc.target.Name, "collector", sc.c.Name, "panic", panicText(recovered), "stack", string(debug.Stack()))
 		if sc.failedOnPanic != nil {
 			sc.failedOnPanic()
 		}
@@ -170,6 +173,8 @@ func (sc *staticScrape) begin(ctx context.Context, generation uint64) context.Co
 	// With otlp.traces.propagate too, its requests carry its trace; a
 	// scrape has no caller whose trace it could pass on.
 	ctx = withPropagation(ctx, sc.cfg.OTLP, sc.spans.traceLink(), traceParent{}, nil)
+	ctx = withLogTraceID(ctx, s.traceIDForLog(sc.spans.traceLink(), traceParent{}))
+	sc.ctx = ctx
 
 	// Repeats of the same failure are logged sparingly (failurelog.go).
 	sc.log = collectLog{
@@ -209,7 +214,7 @@ func (sc *staticScrape) finish(up float64) {
 	sc.status.partial = sc.result.Partial
 	lastSuccess, stands := s.recordStaticTargetOutcome(sc.rec.read, target, sc.status, time.Now())
 	if !stands {
-		s.logger.Debug("static target scrape ended after a reload removed or changed its target or its collector; its result is not published", "target", target.Name, "collector", c.Name, "superseded", true)
+		s.logger.DebugContext(sc.ctx, "static target scrape ended after a reload removed or changed its target or its collector; its result is not published", "target", target.Name, "collector", c.Name, "superseded", true)
 		return
 	}
 	// A new slice, so the health metrics are never appended into one the
@@ -291,7 +296,7 @@ func (sc *staticScrape) acquireSlot(ctx context.Context) bool {
 	if err := s.trips.acquire(ctx, c.Name, s.maxConcurrentStaticTrips(c)); err != nil {
 		sc.spans.step("slot", "failed", mark, time.Now(), err.Error())
 		if shuttingDown(ctx) {
-			s.abortedByShutdown(sc.target, c)
+			s.abortedByShutdown(ctx, sc.target, c)
 			return false
 		}
 		sc.count(func(st *serverStats) { countRejection(st, err) })
@@ -307,7 +312,7 @@ func (sc *staticScrape) acquireSlot(ctx context.Context) bool {
 func (sc *staticScrape) ended(trip collected) {
 	if trip.aborted {
 		sc.failedOnPanic = nil
-		sc.s.abortedByShutdown(sc.target, sc.c)
+		sc.s.abortedByShutdown(sc.ctx, sc.target, sc.c)
 		return
 	}
 	if trip.failed() {
@@ -333,8 +338,8 @@ func (sc *staticScrape) ended(trip collected) {
 // abortedByShutdown notes a scrape the shutdown cut short
 // (AbortStaticScrapes): it publishes nothing and is no failure of the
 // target's, whose last result stands.
-func (s *Server) abortedByShutdown(target model.StaticTarget, c *model.Collector) {
-	s.logger.Debug("static target scrape cut short by the shutdown; its last result stands", "target", target.Name, "collector", c.Name)
+func (s *Server) abortedByShutdown(ctx context.Context, target model.StaticTarget, c *model.Collector) {
+	s.logger.DebugContext(ctx, "static target scrape cut short by the shutdown; its last result stands", "target", target.Name, "collector", c.Name)
 }
 
 // staticTargetHealthMetrics reports the outcome of one static target scrape.

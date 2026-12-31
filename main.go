@@ -248,6 +248,7 @@ type options struct {
 	targetFile             string
 	watchInterval          time.Duration
 	logLevel               string
+	logTraceID             bool
 	expandEnv              bool
 	expandStaticTargetsEnv bool
 	printSchema            oneshot.PrintSchema
@@ -296,6 +297,7 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.StringVar(&o.targetFile, "static-targets.file", "", "Optional file of static targets, scraped by the exporter on their intervals and served at --web.static-targets-path; a target with export_via_otlp is also delivered over OTLP")
 	flags.DurationVar(&o.watchInterval, "config.watch-interval", 0, "How often to read the configuration, collector and static target files again for changes, and a grpc collector's descriptor files, such as 1m, at most 24h. 0, the default, reads them again only on SIGHUP or /-/reload")
 	flags.StringVar(&o.logLevel, "log.level", "info", "Log level: debug, info, warn, or error")
+	flags.BoolVar(&o.logTraceID, "log.trace-id", false, "Write the trace id of its probe or static target scrape, as trace_id, on each line logged during one, so that its lines can be told from others'. With otlp.traces it is the trace's own, whether or not the trace is exported")
 	flags.BoolVar(&o.expandEnv, "config.expand-env", false, "Expand ${NAME} environment variable references in the configuration and collector files")
 	flags.BoolVar(&o.expandStaticTargetsEnv, "static-targets.expand-env", false, "Expand ${NAME} environment variable references in the static target file")
 	o.printSchema.Schemas = []oneshot.Schema{
@@ -493,6 +495,7 @@ func loadStartupFiles(o *options, logger *slog.Logger, loadOptions, staticTarget
 func newServer(o *options, manager *config.Manager, logger *slog.Logger, otlpLogs *exporter.OTLPLogs) *exporter.Server {
 	server := exporter.NewServer(manager, o.pythonPath, logger)
 	server.SetOTLPLogs(otlpLogs)
+	server.SetLogTraceID(o.logTraceID)
 	server.SetSelfMetricsPath(o.selfMetricsEndpoint)
 	server.SetStaticTargetsPath(o.staticTargetsEndpoint)
 	server.SetTimeoutOffset(o.timeoutOffset)

@@ -192,6 +192,7 @@
         "configWatchInterval": {"type": ["string", "integer"], "description": "Rendered as --config.watch-interval: a Go duration from 0 to 24h, which the chart checks, such as 60s or 1m30s; empty, like 0, does not watch the files.", "pattern": "^$|^(0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$", "minimum": 0, "maximum": 0},
         "expandEnv": {"type": "boolean"},
         "logLevel": {"type": "string", "enum": ["debug", "info", "warn", "error"], "description": "Rendered as --log.level."},
+        "logTraceId": {"type": "boolean", "description": "Rendered as --log.trace-id when true: the trace id of its probe or scrape on each log line of one."},
         "enableLifecycle": {"type": "boolean", "description": "Rendered as --web.enable-lifecycle when true: enables POST /-/reload."},
         "debug": {"type": ["string", "boolean"], "enum": ["", "off", false, "edit", "full", "dangerous"], "description": "Rendered as --web.debug when edit, full or dangerous: edit adds the debug tools of the Collectors page on pasted responses, full also on fetched targets, /probe?debug=true and /static-targets?debug=<name>, and dangerous lets the Collectors page's playground run Python, read the pod's files and probe a target with its own request, never for a shared deployment. Empty and off, which YAML reads as false when it is not quoted, render no flag."},
         "gzipLevel": {

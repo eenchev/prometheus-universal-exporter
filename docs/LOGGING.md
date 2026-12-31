@@ -13,6 +13,9 @@ With [`otlp.logs`](OTLP.md#the-exporters-own-log) the same lines are also
 sent over OTLP, as log records, from `otlp.logs.level` up; stderr is written
 as it is without it, and the export's own lines are written to stderr alone.
 
+With `--log.trace-id`, each line logged during a probe or a static target
+scrape ends with its [trace id](#trace-ids). It is off by default.
+
 There is no second format. That is worth stating because it is easy to lose:
 code deep inside a transform, several calls below anything holding a logger,
 can still reach Go's default logger. The exporter installs its JSON logger as
@@ -81,6 +84,37 @@ command line that cannot be parsed is reported as a JSON line rather than the
 flag package's plain-text complaint. Its report is a separate JSON document on
 stdout, described in
 [Dry run](DEBUGGING.md#dry-run).
+
+## Trace ids
+
+Probes run side by side, and so do their lines. With `--log.trace-id`
+(the chart's `server.logTraceId`), each line logged during a probe or a
+static target scrape has the trace id of that probe or scrape as `trace_id`,
+so that the lines of one can be found together:
+
+```json
+{"time":"2026-12-31T21:49:54Z","level":"ERROR","msg":"probe failed","collector":"api","target":"http://api:8080","stage":"http_status","error":"received HTTP status 503","trace_id":"4bf92f3577b34da6a3ce929d0e0e4736"}
+```
+
+- With [`otlp.traces`](OTLP.md#traces-of-slow-requests), it is the id of the
+  trace that the exporter records. The line is written before the trace is
+  [decided](OTLP.md#which-traces-are-exported), so **an id on stderr does not
+  mean that the trace was exported**: most are dropped, and looking such an
+  id up in a tracing backend finds nothing.
+- Without `otlp.traces`, the id tells lines apart all the same. It is the
+  caller's where the probe came with a W3C `traceparent` header, as it is
+  with `otlp.traces`, and otherwise one made for the log alone.
+- [Probes that share a trip](RUNNING.md#identical-probes-share-one-request)
+  each have an id, and the trip's lines have that of the probe that started
+  it.
+- Lines about no single probe have none: a reload, an export, a file of the
+  exporter's own, and what is kept from one probe to the next, such as a
+  connection or a login's token.
+- The [debug report](DEBUGGING.md#debug-probes) of a run and *Logged* on the
+  Collectors page show the run's id on each line. A run's trace is never
+  exported.
+- Only stderr changes. The records of [`otlp.logs`](OTLP.md#log-records) have
+  their own field for the id, set only for a trace that was exported.
 
 ## Repeated failures
 

@@ -12,6 +12,7 @@ in [Running it](ALLOCATOR.md#running-it) on its page.
 | `--web.static-targets-path` | `/static-targets` | Path the static targets' latest results are served at, for Prometheus to scrape; the [status page](ENDPOINTS.md#status-page), of the static targets and the recent probes, is served at this path followed by `/status`. A path another endpoint uses is refused, and so is a `--web.self-metrics-path` on the status page's. |
 | `--python.path` | `python3` | Interpreter used by the `python` transform. |
 | `--log.level` | `info` | `debug`, `info`, `warn` or `error`, in any case; anything else is refused. |
+| `--log.trace-id` | off | Write the trace id of its probe or static target scrape, as `trace_id`, on each line logged during one, so that its lines can be told from others'. With `otlp.traces` it is the trace's own, whether or not the trace is exported. See [Trace ids](LOGGING.md#trace-ids). |
 | `--config.watch-interval` | `0` | How often to read the configuration, collector and static target files again for changes, and the [descriptor files](RUNNING.md#descriptor-files) of the grpc collectors, such as `1m`, at most `24h`; `0` does not watch them. See [Watching the configuration](RUNNING.md#watching-the-configuration). |
 | `--config.expand-env` | off | Expand `${NAME}` references in the configuration and its collector files. |
 | `--static-targets.expand-env` | off | Expand `${NAME}` references in the static target file. See [Static targets](STATIC-TARGETS.md#environment-variables). |

@@ -741,7 +741,7 @@ func runPython(ctx context.Context, pythonPath, mode, what, script string, d *de
 	if peak > 0 {
 		// The worker's whole life is in it, the runs before this one too:
 		// a worker is kept between scrapes.
-		ruleLogger(ctx).Debug("python "+what+" memory", "collector", c.Name, "worker_peak_bytes", peak, "limit_bytes", int64(c.Limits.MaxScriptMemory))
+		ruleLogger(ctx).DebugContext(ctx, "python "+what+" memory", "collector", c.Name, "worker_peak_bytes", peak, "limit_bytes", int64(c.Limits.MaxScriptMemory))
 	}
 	if cap(encoder.buf) <= pythonEncoderKept {
 		pythonEncoders.Put(encoder)
@@ -780,7 +780,7 @@ func runPython(ctx context.Context, pythonPath, mode, what, script string, d *de
 			// credential is masked, as in any text a failure carries.
 			err = &failedAfterPrinting{error: err, printed: redact.Text(printed)}
 		case printed != "":
-			logger.Debug("python "+what+" printed", "collector", c.Name, "output", printed)
+			logger.DebugContext(ctx, "python "+what+" printed", "collector", c.Name, "output", printed)
 		}
 		for _, line := range logged {
 			// With the target, which says where among a collector's

@@ -132,6 +132,8 @@ type Server struct {
 	// it, to stderr alone, that the log export logs to (otlplogs.go).
 	otlpLogs       *OTLPLogs
 	otlpLogsLogger *slog.Logger
+	// logTraceID is --log.trace-id (logtraceid.go).
+	logTraceID bool
 	// otlpTraces is the trace export's queue (otlptraces.go).
 	otlpTraces *otlpTraces
 	// installs wakes the OTLP export loops when a configuration is put in
@@ -608,14 +610,16 @@ func (s *Server) startProbe(r *http.Request, p *probeQuery, start time.Time) *pr
 	// With otlp.traces on, the probe records its trace. The trace is exported
 	// at the end when a sampling rule keeps it (otlptracesampling.go). A
 	// caller's traceparent makes the probe a span of the caller's trace; its
-	// sampled flag and tracestate are read for the rules and the spans.
-	if otlpTracesOn(p.cfg.OTLP) || p.cfg.OTLP.Traces.Propagate {
+	// sampled flag and tracestate are read for the rules and the spans. With
+	// --log.trace-id, the log lines carry the caller's trace id.
+	if otlpTracesOn(p.cfg.OTLP) || p.cfg.OTLP.Traces.Propagate || s.logTraceID {
 		run.parent = callerTrace(r.Header)
 	}
 	run.ctx, run.spans = beginTrace(r.Context(), p.cfg.OTLP, run.parent)
 	// With otlp.traces.propagate, the trip's requests carry the probe's
 	// trace, or with the trace export off the caller's as it came.
 	run.ctx = withPropagation(run.ctx, p.cfg.OTLP, run.spans.traceLink(), run.parent, r.Header)
+	run.ctx = withLogTraceID(run.ctx, s.traceIDForLog(run.spans.traceLink(), run.parent))
 	run.forwarded = forwardedHeaders(r, p.c.Request)
 	run.keyQuery = probeKeyQuery(p.name, p.target, p.overrides)
 	run.key = s.probeCacheKey(p.cfg, p.c, p.target, run.keyQuery, run.forwarded)
@@ -819,7 +823,7 @@ func (run *probeRun) shared(w http.ResponseWriter) {
 		spans.step("shared_trip", "ok", mark, time.Now(), "answered by the trip of an identical probe in flight")
 		spans.adopt(tripTrace, "shared_trip", time.Time{})
 		run.rec.update(func(x *serverStats) { x.coalesced++ })
-		s.logger.Debug("probe shared an identical probe in flight", "collector", run.name, "target", run.logTarget)
+		s.logger.DebugContext(run.ctx, "probe shared an identical probe in flight", "collector", run.name, "target", run.logTarget)
 	} else {
 		spans.adopt(tripTrace, "", time.Time{})
 	}
@@ -892,7 +896,7 @@ func (s *Server) probeUpstream(ctx context.Context, p upstreamProbe) *probeResul
 	// A target that refused the credential is not answered for with what an
 	// earlier credential, perhaps since revoked, was given.
 	if result.unauthorized {
-		s.logger.Debug("probe failed on its credential; no stale result served", p.logAttrs()...)
+		s.logger.DebugContext(ctx, "probe failed on its credential; no stale result served", p.logAttrs()...)
 		return result
 	}
 	// A target the collector may not reach is not answered from the cache
@@ -1012,7 +1016,7 @@ func (s *Server) probeTrip(ctx context.Context, p upstreamProbe) (answered *prob
 			defer cancel()
 		}
 		result = s.collect(ctx, job)
-		s.settleBackoff(turn, rec.read, result, p.logAttrs())
+		s.settleBackoff(ctx, turn, rec.read, result, p.logAttrs())
 		if result.cut || p.budget > 0 && (result.failed() || result.carriedOn) && (result.outOfBudget || errors.Is(ctx.Err(), context.DeadlineExceeded)) {
 			defer func() { answered.ranOutOf = p.budget }()
 		}
@@ -1092,7 +1096,7 @@ func (s *Server) probeTrip(ctx context.Context, p upstreamProbe) (answered *prob
 
 // settleBackoff records what the trip that ended as result says of its
 // target (backoff.go), and logs a target that starts to back off with it.
-func (s *Server) settleBackoff(turn *backoffTurn, read configRead, result collected, attrs []any) {
+func (s *Server) settleBackoff(ctx context.Context, turn *backoffTurn, read configRead, result collected, attrs []any) {
 	if turn == nil {
 		return
 	}
@@ -1103,7 +1107,7 @@ func (s *Server) settleBackoff(turn *backoffTurn, read configRead, result collec
 	turn.unauthorized = result.unauthorized
 	started, failures, until := turn.settle(read, outcomeOf(result, floor))
 	if started {
-		s.logger.Warn("target is backing off after consecutive failed scrapes; its probes and scrapes fail without contacting it until the wait has passed (failure_backoff)",
+		s.logger.WarnContext(ctx, "target is backing off after consecutive failed scrapes; its probes and scrapes fail without contacting it until the wait has passed (failure_backoff)",
 			append(append([]any{}, attrs...), "failures", failures, "next_try", until.UTC().Format(time.RFC3339))...)
 	}
 }

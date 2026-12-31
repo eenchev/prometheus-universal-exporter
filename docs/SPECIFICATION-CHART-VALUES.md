@@ -58,6 +58,7 @@ values schema:
 | `selfMetrics.path` | `--web.self-metrics-path`, a path of plain segments no other endpoint uses; the values schema refuses one the exporter would |
 | `server.pythonPath` | `--python.path` |
 | `server.logLevel` | `--log.level`, one of `debug`, `info`, `warn`, `error`; default `info` |
+| `server.logTraceId` | `--log.trace-id`, rendered only when `true`; default `false` |
 | `server.probeTimeoutOffset` | `--probe.timeout-offset`, a Go duration of zero or more, `0` also as a number |
 | `server.probeDefaultTimeout` | `--probe.default-timeout`, a Go duration of zero or more, `0` also as a number |
 | `server.probeMaxTimeout` | `--probe.max-timeout`, a positive Go duration |

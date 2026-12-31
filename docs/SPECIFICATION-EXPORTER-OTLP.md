@@ -504,7 +504,8 @@ switched off, MUST be kept unchecked, by the exporter and the schema alike.
   MUST be logged before the stage ends. A trace's ids MUST be made when the
   probe or the scrape begins, so that the line, which waits in the queue,
   is linked to the spans made of them at its end. The lines on stderr MUST
-  carry no trace or span id.
+  carry no trace or span id, but for the trace id that `--log.trace-id`
+  adds (§ 25), which MUST NOT change the records.
 
 ### 42.1c Traces of slow requests
 

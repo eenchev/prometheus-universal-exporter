@@ -438,6 +438,7 @@ Optional:
 
 ```text
 --log.level=info
+--log.trace-id
 ```
 
 Logs MUST always be JSON, one object per line (docs/LOGGING.md); there MUST

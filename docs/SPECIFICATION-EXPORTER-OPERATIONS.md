@@ -1179,6 +1179,15 @@ With `otlp.logs` (§ 42.1b) the lines MUST also be exported over OTLP, through
 the logger installed as the process default, so the default logger's lines
 are exported too; stderr MUST be written exactly as it is without it.
 
+With `--log.trace-id`, off by default, a line logged during a probe or a
+static target scrape MUST carry the trace id of that probe or scrape, 32
+lowercase hex digits, as `trace_id`, its last attribute: with `otlp.traces`
+that of its trace, whether or not the trace is exported; otherwise that of
+the caller's `traceparent`, or one made for the log. The lines of a debug
+run MUST carry the run's in its report and on the Collectors page. Lines of
+no probe or scrape MUST NOT have it, and without the flag no line on stderr
+MUST have it.
+
 A logged metric extraction failure MUST name the collector as well as the rule.
 A metric name is not unique across collectors — the same rule is often copied
 between them — so the rule name alone does not say which collector to go and

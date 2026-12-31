@@ -80,7 +80,7 @@ func decideTrace(cfg model.OTLPConfig, elapsed time.Duration, failed bool, paren
 
 // newProbeTrace is newProbeTraceOf without the log records, for the tests.
 func newProbeTrace(ctx context.Context) (context.Context, *probeTrace) {
-	return newProbeTraceOf(ctx, nil)
+	return newProbeTraceOf(ctx, nil, "")
 }
 
 // do runs work for key, or joins the run already in flight for it. shared

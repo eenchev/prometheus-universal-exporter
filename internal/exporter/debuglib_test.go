@@ -264,6 +264,26 @@ func TestTheDebugPagesTimelineGapsWaitForEveryRequestInFlight(t *testing.T) {
 	}
 }
 
+// The run's stages are rows after its requests. The stage that made the
+// requests is said on the row of a single one, has a row above several, and
+// is a row like the others when no request was sent.
+func TestTheDebugPagesTimelineHasTheRunsStages(t *testing.T) {
+	const stages = `[{ stage: "http", outcome: "ok", fetch: true, start_ms: 0, duration_ms: 20 }, { stage: "decode", outcome: "ok", start_ms: 20, duration_ms: 1 }, { stage: "transform", outcome: "failed", start_ms: 21, duration_ms: 9 }]`
+	const one, two = `{ method: "GET", url: "ssh://a", start_ms: 1, duration_ms: 9 }`, `{ method: "GET", url: "ssh://b", start_ms: 10, duration_ms: 9 }`
+	for _, c := range []struct{ requests, want string }{
+		{"[" + one + "]", `[30,"ssh://a+http","decode","transform"]`},
+		{"[" + one + ", " + two + "]", `[30,"http","ssh://a","ssh://b","decode","transform"]`},
+		{`[{ method: "GET", url: "ssh://a" }]`, `[30,"ssh://a","http","decode","transform"]`},
+		{"undefined", `[30,"http","decode","transform"]`},
+	} {
+		out := runDebugLib(t, `const model = waterfallOf(`+c.requests+`, `+stages+`);
+process.stdout.write(JSON.stringify([model.end, ...model.rows.map((row) => row.kind === "stage" ? row.stage.stage : row.request.url + (row.stage ? "+" + row.stage.stage : ""))]));`)
+		if strings.TrimSpace(out) != c.want {
+			t.Errorf("requests %s:\n got %s\nwant %s", c.requests, out, c.want)
+		}
+	}
+}
+
 // Why an HTTP request has no time for a phase: an answered one that made no
 // connection reused an open one, whatever its status; a new connection to an
 // address looked no name up; and one that failed or was cancelled ended

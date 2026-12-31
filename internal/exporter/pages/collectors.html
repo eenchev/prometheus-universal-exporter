@@ -237,7 +237,7 @@ textarea[readonly] { background: var(--surface-2); }
 .editor-tools button { margin: 0; }
 .editor-tools button:disabled { opacity: 0.5; cursor: not-allowed; }
 .editor-hint { margin: 4px 0 0; }
-:is(pre, #stages) button.line-link { min-height: 0; padding: 0; margin: 0; border: 0; background: transparent; color: var(--bad); font: inherit; text-decoration: underline; cursor: pointer; }
+:is(pre, #timeline) button.line-link { min-height: 0; padding: 0; margin: 0; border: 0; background: transparent; color: var(--bad); font: inherit; text-decoration: underline; cursor: pointer; }
 {{- end}}
 .row { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .row > div { flex: 1 1 160px; min-width: 0; }
@@ -262,7 +262,7 @@ textarea[readonly] { background: var(--surface-2); }
 .slider input:checked::before { background: var(--on-accent); transform: translateX(16px); }
 .slider input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .slider input, .slider input::before { transition: none; } }
-@media (forced-colors: active) { .slider input::before { background: ButtonText; } .slider input:checked::before { background: Highlight; } }
+@media (forced-colors: active) { .slider input::before { background: ButtonText; } .slider input:checked::before { background: Highlight; } .timeline .tl-track span, .tl-key i { forced-color-adjust: none; } }
 #reuse-heading { margin: var(--sp-3) 0 0; }
 #static-target-heading { margin: var(--sp-2) 0 var(--sp-1); }
 .modes input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; opacity: 0; }
@@ -278,8 +278,6 @@ button.secondary { margin-top: 6px; }
 h3 { margin: var(--sp-4) 0 var(--sp-1); }
 pre { margin: 0; max-height: 420px; }
 pre.error { color: var(--bad); }
-ul.stages { margin: 0; padding-left: 18px; }
-ul.stages .failed { color: var(--bad); }
 details { margin-top: var(--sp-3); }
 summary { cursor: pointer; font-weight: 600; }
 .series-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin: 14px 0 4px; }
@@ -389,7 +387,10 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 .timeline .tl-label .tl-facts { display: block; color: var(--text-secondary); font-family: inherit; }
 .timeline .tl-track { position: relative; height: 14px; border-radius: 3px; background: var(--surface-2); }
 .timeline .tl-track span { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 3px; }
+.timeline .tl-facts.failed { color: var(--bad); }
 .timeline .tl-track .tl-request { background: var(--accent); opacity: 0.35; }
+.timeline .tl-track .tl-stage, .tl-key .tl-stage { background: var(--json-boolean); opacity: 0.7; }
+.timeline .tl-track .tl-stage.failed { background: var(--bad); opacity: 1; }
 .timeline .tl-track .tl-request.failed { background: var(--bad); }
 .timeline .tl-track .tl-request.cancelled { background: var(--text-secondary); }
 .timeline .tl-track .tl-phase { top: 3px; bottom: 3px; background: var(--accent); }
@@ -405,6 +406,7 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 .tl-key { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 0; font-size: 0.75rem; color: var(--text-secondary); }
 .tl-key i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; vertical-align: -1px; background: var(--accent); opacity: 0.35; }
 .tl-key i.tl-dns, .tl-key i.tl-connect, .tl-key i.tl-tls, .tl-key i.tl-first-byte { opacity: 1; }
+.tl-key i.tl-stage { opacity: 0.7; }
 .tl-key i.tl-gap { background: var(--text-secondary); opacity: 0.5; }
 </style>
 </head>
@@ -806,9 +808,12 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 </div>
 </div>
 {{- end}}
-<div id="stages-part">
-<h3>Stages</h3>
-<ul class="stages" id="stages"></ul>
+<div id="timeline-part" hidden>
+<h3 id="timeline-heading">Timeline</h3>
+<p data-help="timeline-heading">Each request from the run's start, as long as it took, with the phases it timed: when it had no dns, connect or tls, as on a connection still open from before, it says why. A gap is time when no request was in flight, with what the trip waited for when it says. Below the requests is what the exporter did with the answer: decode, transform and validation. The stage that failed is red and says why.</p>
+<div class="timeline" id="timeline"></div>
+<p class="tl-key" id="timeline-key" aria-hidden="true"><span data-bar="tl-request"><i class="tl-request"></i>request</span><span data-bar="tl-dns"><i class="tl-dns"></i>dns</span><span data-bar="tl-connect"><i class="tl-connect"></i>connect</span><span data-bar="tl-tls"><i class="tl-tls"></i>tls or handshake</span><span data-bar="tl-first-byte"><i class="tl-first-byte"></i>first byte</span><span data-bar="tl-gap"><i class="tl-gap"></i>between requests</span><span data-bar="tl-stage"><i class="tl-stage"></i>in the exporter</span></p>
+<p class="note" id="answer-facts" hidden></p>
 </div>
 <div id="lint-part" hidden>
 <h3>Lint</h3>
@@ -822,13 +827,6 @@ section.panel.stale-result #output-body { opacity: 0.6; }
 <svg id="svg-namespace" hidden></svg>
 <h3>Chain</h3>
 <div id="chain"></div>
-</div>
-<div id="timeline-part" hidden>
-<h3 id="timeline-heading">Timeline</h3>
-<p data-help="timeline-heading">Each request from the run's start, as long as it took, with the phases it timed: when it had no dns, connect or tls, as on a connection still open from before, it says why. A gap is time when no request was in flight, with what the trip waited for when it says.</p>
-<div class="timeline" id="timeline"></div>
-<p class="tl-key" aria-hidden="true"><span><i></i>request</span><span><i class="tl-dns"></i>dns</span><span><i class="tl-connect"></i>connect</span><span><i class="tl-tls"></i>tls or handshake</span><span><i class="tl-first-byte"></i>first byte</span><span><i class="tl-gap"></i>between requests</span></p>
-<p class="note" id="answer-facts" hidden></p>
 </div>
 <div id="requests-part" hidden>
 <h3>Requests</h3>
@@ -2940,6 +2938,8 @@ try {
   const kept = store && store.getItem("debug.view");
   if (kept === "text" || (kept === "otlp" && $("view-otlp"))) view = kept;
 } catch (error) { /* the table, then */ }
+// timelineDrawn says the result has a timeline (showTimeline).
+let timelineDrawn = false;
 function showView() {
   const shown = refused ? "text" : view;
   $("views").hidden = refused;
@@ -2952,6 +2952,10 @@ function showView() {
   $("series-table-part").hidden = shown !== "table";
   $("series-text-part").hidden = shown !== "text";
   if ($("series-otlp-part")) $("series-otlp-part").hidden = shown !== "otlp";
+  // The OTLP tab's spans are the same waterfall, the stages in it: one of
+  // the two is shown.
+  const spans = shown === "otlp" && $("otlp-traces-part") && !$("otlp-traces-part").hidden && !$("otlp-traces-box").hidden;
+  $("timeline-part").hidden = refused || !timelineDrawn || Boolean(spans);
 }
 const viewTabs = [...document.querySelectorAll("#views [data-view]")];
 function chooseView(tab) {
@@ -3853,10 +3857,18 @@ function variablesOf(lines) {
   }
   return out;
 }
-function showTimeline(answer) {
-  const box = $("timeline"), model = waterfallOf(answer.requests);
-  const drawn = model.rows.some((row) => row.kind === "gap" || row.sent);
-  $("timeline-part").hidden = answer.error !== undefined || !drawn;
+// stageSaid is what a stage's row says after its name: how it ended, when
+// that was not ok, how long it took and its note, whose words that name the
+// failed statement's line (failedStatement) are a button to it.
+function stageSaid(stage, wrong, parts) {
+  const said = [...parts, ...(stage.note ? [stage.note] : [])].join("\u00a0· ");
+  const from = wrong && stage.stage === "sql" ? said.lastIndexOf(wrong.said) : -1;
+  return from < 0 ? [said] : [said.slice(0, from), lineLink(wrong.said, wrong.line), said.slice(from + wrong.said.length)];
+}
+function showTimeline(answer, wrong) {
+  const box = $("timeline"), model = waterfallOf(answer.requests, answer.stages);
+  timelineDrawn = model.rows.some((row) => row.kind !== "request" || row.sent);
+  showView();
   box.replaceChildren();
   const at = (ms) => (100 * ms / Math.max(model.end, 0.001)).toFixed(3) + "%";
   // The axis: from the run's start to the last moment a row reaches.
@@ -3873,7 +3885,8 @@ function showTimeline(answer) {
   const span = (className, start, end, title) => {
     const mark = document.createElement("span");
     mark.className = className;
-    mark.style.left = at(start);
+    // A short bar at the axis' end keeps its least width inside the track.
+    mark.style.left = "min(" + at(start) + ", 100% - 2px)";
     mark.style.width = end === null ? "" : at(Math.max(end - start, 0));
     mark.title = title;
     return mark;
@@ -3887,18 +3900,33 @@ function showTimeline(answer) {
       label.className += " tl-gap-label";
       label.textContent = (row.wait || "between requests") + " (" + msText(row.end - row.start) + ")";
       track.append(span("tl-gap", row.start, row.end, label.textContent));
+    } else if (row.kind === "stage") {
+      const stage = row.stage, bad = stage.outcome !== "ok", took = msText(stage.duration_ms);
+      label.textContent = stage.stage;
+      const facts = document.createElement("span");
+      facts.className = "tl-facts" + (bad ? " failed" : "");
+      facts.append(...stageSaid(stage, wrong, [stage.outcome + " in " + took]));
+      label.append(facts);
+      track.append(span((stage.fetch ? "tl-request" : "tl-stage") + (bad ? " failed" : ""), row.start, row.end, stage.stage + " " + stage.outcome + " in " + took));
     } else {
       const r = row.request;
       label.textContent = r.method + " " + r.url + (r.attempt ? " (retry " + r.attempt + ")" : "") + (r.redirect ? " (redirect)" : "") + (r.login ? " (login)" : "") + (r.page ? " (page " + r.page + ")" : "") + (r.step ? " (step " + r.step + (r.item ? ", item " + r.item : "") + ")" : "");
       const facts = document.createElement("span");
       facts.className = "tl-facts";
       const said = [];
+      // The stage's note mostly holds the request's error, and more: the
+      // error is then said once, by the note.
+      const error = (r.outcome || "").startsWith("error: ") ? r.outcome.slice("error: ".length) : "";
+      const errorSaid = error !== "" && Boolean(row.stage && row.stage.note && row.stage.note.includes(error));
       if (!row.sent) said.push("not sent" + (r.outcome ? ": " + r.outcome : ""));
-      else said.push((r.outcome || "") + " in " + msText(r.duration_ms) + ", began at " + msText(r.start_ms));
+      else said.push((errorSaid ? "failed" : r.outcome || "") + " in " + msText(r.duration_ms) + ", began at " + msText(r.start_ms));
       for (const phase of row.phases) said.push(phase.name.replace(/^connection\./, "") + " " + msText(phase.end - phase.start));
       if (row.firstByte !== null) said.push("first byte at " + msText(row.firstByte - row.start));
       said.push(...row.missing);
-      facts.textContent = said.join("\u00a0· ");
+      if (row.stage) {
+        facts.append(...stageSaid(row.stage, wrong, said));
+        if (row.stage.outcome !== "ok") facts.classList.add("failed");
+      } else facts.textContent = said.join("\u00a0· ");
       label.append(facts);
       if (row.sent) {
         track.append(span("tl-request" + (r.failed ? " failed" : r.cancelled ? " cancelled" : ""), row.start, row.end, label.textContent));
@@ -3911,6 +3939,8 @@ function showTimeline(answer) {
     }
     box.append(label, track);
   }
+  // The key names only what this run's bars have.
+  for (const key of $("timeline-key").children) key.hidden = !box.querySelector(".tl-track ." + key.dataset.bar);
   const trip = variablesOf(answer.response && answer.response.variables);
   const facts = [];
   if (trip.timings) {
@@ -3931,8 +3961,6 @@ function show(answer, response, took, sent, made) {
   const statusLine = $("status-line");
   $("output-body").hidden = false;
   const series = $("series");
-  const stages = $("stages");
-  stages.replaceChildren();
   refused = !!answer.error;
   showView();
   // The series the page has of the result: all of them, or the first pages
@@ -3948,8 +3976,7 @@ function show(answer, response, took, sent, made) {
   $("result-stale").hidden = true;
   $("output").classList.remove("stale-result");
   showResultActions();
-  showTimeline(answer);
-  for (const part of ["stages-part", "report-part"]) $(part).hidden = !!answer.error;
+  for (const part of ["report-part"]) $(part).hidden = !!answer.error;
   if (answer.error) {
     statusLine.className = "status failed";
     statusLine.textContent = response.status + ": refused in " + took + " ms";
@@ -3972,15 +3999,7 @@ function show(answer, response, took, sent, made) {
   series.textContent = answer.series === "" ? "(no series)" : answer.series;
   fillTable({ samples: result.samples, lint: answer.lint });
   showOTLP(answer.otlp, true);
-  for (const stage of answer.stages || []) {
-    const item = document.createElement("li");
-    item.className = stage.outcome === "ok" ? "" : "failed";
-    const said = stage.stage + " " + stage.outcome + " in " + stage.took + (stage.note ? ": " + stage.note : "");
-    const from = wrong && stage.stage === "sql" ? said.lastIndexOf(wrong.said) : -1;
-    if (from < 0) item.textContent = said;
-    else item.append(said.slice(0, from), lineLink(wrong.said, wrong.line), said.slice(from + wrong.said.length));
-    stages.append(item);
-  }
+  showTimeline(answer, wrong);
   const lint = answer.lint || [];
   $("lint-part").hidden = lint.length === 0;
   $("lint").textContent = lint.map((f) => "[" + f.rule + "] metric " + JSON.stringify(f.metric) + ": " + f.message).join("\n");

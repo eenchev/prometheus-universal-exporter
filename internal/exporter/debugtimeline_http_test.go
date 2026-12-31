@@ -62,6 +62,14 @@ func checkDebugTimeline(t *testing.T, yaml, collector, target, unreachable, secr
 	if r := failing.Requests[0]; r.Method != want[0].method || !r.Failed || !strings.HasPrefix(r.Outcome, "error: ") || r.StartMS == nil || r.DurationMS == nil || len(r.Phases) != 0 {
 		t.Errorf("the failing run's request: %+v", r)
 	}
+	// The stage that made the requests spans them, and the page draws it
+	// with them.
+	for _, run := range []debugAnswer{answer, failing} {
+		stage, last := run.Stages[0], run.Requests[len(run.Requests)-1]
+		if !stage.Fetch || (stage.Outcome == "ok") != run.OK || stage.StartMS > *run.Requests[0].StartMS || stage.StartMS+stage.DurationMS+0.002 < *last.StartMS+*last.DurationMS {
+			t.Errorf("the stage %+v of the requests %+v", stage, run.Requests)
+		}
+	}
 	if secret != "" {
 		for _, a := range []debugAnswer{answer, failing} {
 			if b, _ := json.Marshal(a); strings.Contains(string(b), secret) {

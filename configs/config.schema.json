@@ -6834,6 +6834,16 @@
                 "description": "kubernetes: list the objects' metadata alone, their names, namespaces, labels, annotations and times, as a PartialObjectMetadataList, without kubectl's last-applied-configuration annotation: smaller pages, and the one way to list the core group's secrets. Not with kubelet. Defaults to false. See docs/KUBERNETES.md#metadata-alone.",
                 "type": "boolean"
               },
+              "metadata_ttl": {
+                "description": "kafka: let the shards of a cluster that one exporter reads share its metadata, kept for so long, such as 5m, instead of each shard reading all of it at every scrape. A topic made since shows up to this late; what is reported of the others is as new as without it. Off when left out or 0, and for a target that is no shard.",
+                "maximum": 0,
+                "minimum": 0,
+                "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              },
               "method": {
                 "description": "HTTP method: GET, POST, PUT, PATCH, DELETE or HEAD, in upper case or lower case, and sent in upper case. Defaults to GET.",
                 "enum": [

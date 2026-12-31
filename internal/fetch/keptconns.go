@@ -362,6 +362,12 @@ func KeptLogin(c *model.Collector, secrets ...string) string {
 	if !c.Request.KeepConnection {
 		return ""
 	}
+	return LoginIdentity(c, secrets...)
+}
+
+// LoginIdentity says what c logs in with now, as KeptLogin does, whether or
+// not its connections are kept.
+func LoginIdentity(c *model.Collector, secrets ...string) string {
 	var out []byte
 	for _, secret := range secrets {
 		out = fmt.Appendf(out, "%d:%s", len(secret), secret)

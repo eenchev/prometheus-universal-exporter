@@ -44,6 +44,7 @@ func kafkaSchemaKeys() []schemaKey {
 		{key: "collectors[].request.exclude_groups[]", of: "kafka", document: kafkaCollector, at: request, setting: "      exclude_groups: [%s]\n", valid: "'console-.*'", invalid: long, absent: true, built: true},
 		{key: "collectors[].request.max_groups", of: "kafka", document: kafkaCollector, at: request, setting: "      max_groups: %s\n", valid: "5000", invalid: "100001", absent: true, built: true},
 		{key: "collectors[].request.max_partitions", of: "kafka", document: kafkaCollector, at: request, setting: "      max_partitions: %s\n", valid: "50000", invalid: "-1", absent: true, built: true},
+		{key: "collectors[].request.metadata_ttl", of: "kafka", document: kafkaCollector, at: request, setting: "      metadata_ttl: %s\n", valid: "5m", invalid: "long", absent: true, duration: true, built: true},
 	}
 	// Its source of the static target file's discovered_targets.
 	rows = append(rows, sourceRows("kafka_shards", sourceEntry("kafka_shards", "shards: 4", "{{address}}"), kafkaCollector, schemaKey{key: "targets[]", at: "          # kind\n", setting: "          targets: [%s]\n", valid: "tls://kafka1:9093", invalid: "http://kafka1"})...)

@@ -100,6 +100,7 @@ collectors:
 | `tls` | — | How each broker's certificate is verified, and a client certificate, as for [any type that speaks TLS](REQUESTS-PAGINATION.md#tls), over TLS (see [The target](#the-target)). |
 | `max_groups` | `1000` | The most chosen groups a scrape reads, up to 100,000; more fail it ([Limits](#limits)). `0` is the default. |
 | `max_partitions` | `10000` | The same, for the partitions of the chosen topics, up to 1,000,000. |
+| `metadata_ttl` | `0` | For [shards](#shards): how long the cluster's metadata is kept and shared by the shards one exporter reads, such as `5m` ([Sharing the metadata](#sharing-the-metadata)). `0` shares nothing. |
 | `limits.max_response_bytes` | `10MiB` | The most bytes the brokers' answers come to, together, in one scrape. |
 | `allowed_targets`, `denied_targets` | — | The hosts the collector may and may not reach, as for [any type that reaches a host](REQUESTS-CONNECTIONS.md#restricting-targets). They apply to every broker, by the name the cluster gives it and by the address it is reached at. |
 | `retry` | — | A connection that could not be made is made again: see [Retrying connections](REQUESTS-RETRIES.md#retrying-connections). |
@@ -622,7 +623,7 @@ What each shard reports:
   example has the label `shard`: take its max over the shards, not its sum.
 
 Every shard asks for the cluster's metadata and each broker's list of
-groups. The rest, which is most of a large cluster's cost, is split:
+groups, unless the shards [share the metadata](#sharing-the-metadata). The rest, which is most of a large cluster's cost, is split:
 describing the groups, their committed offsets, the topics' offsets, and the
 series made of them.
 
@@ -649,6 +650,44 @@ series made of them.
   offsets kept for `lag_seconds`, which is `null` until the second scrape
   unless `lag_timestamps` is set, and its commit counts start again from
   `0`, also when it comes back to an exporter that had it before.
+
+### Sharing the metadata
+
+The metadata of 200,000 partitions is about 10 MB, which every shard asks the
+same broker for at every scrape. With `request.metadata_ttl`, the shards that
+one exporter reads share it:
+
+```yaml
+collectors:
+  - name: kafka
+    request:
+      type: kafka
+      metadata_ttl: 5m
+```
+
+One shard reads it, the others wait for it, and it is kept for so long. Each
+other shard then asks only the metadata of its own topics, at every scrape, so
+their leaders, replicas and offsets are as new as without the key.
+
+- **A new topic** shows up to `metadata_ttl` late. Nothing else is late: when
+  the leader of another shard's topic has moved, the scrape asks who leads it
+  now, so that no lag is missing.
+- **The lists of groups** are not shared. Each shard asks every broker for its
+  own at every scrape, as a broker that has just started lists only the groups
+  it has loaded so far.
+- **The first shard** reads the whole metadata at every scrape, as it reports
+  the brokers and how many partitions each leads.
+- **One collector, broker and login** share: another login may be shown other
+  topics. Exporters do not share with each other, and a target that
+  is no shard ignores the key.
+- **`limits.max_response_bytes`** counts the shared metadata for every shard, so
+  that no shard fails or passes by which came first.
+- **Memory:** an exporter keeps the last one read, about three times the size
+  of the answer, and others while together they were read from less than
+  32 MiB.
+
+An exporter that reads one shard saves too, as the metadata is kept from one of
+its scrapes to the next.
 
 ## Limits
 
@@ -855,6 +894,7 @@ committed offsets, and MUST send no request that changes the cluster.
 | `include_topics`, `exclude_topics`, `include_groups`, `exclude_groups` | — | At most 100 regular expressions each, each 1 to 1,000 bytes and one that compiles (RE2). A name is chosen when it matches one of the include list whole, or that list is left out, and none of the exclude list. |
 | `internal_topics` | `false` | Choose the topics the metadata marks internal too. |
 | `max_groups`, `max_partitions` | `1000`, `10000` | The most chosen groups, and partitions of the chosen topics, of a scrape: at most 100,000 and 1,000,000. `0` is the default, and a negative one MUST be refused. |
+| `metadata_ttl` | `0` | How long the shards of a cluster share its metadata; `0` is not at all. A negative one MUST be refused. |
 | `log_dirs` | `false` | Ask every broker for its log directories (DescribeLogDirs). |
 | `offset_commits` | `false` | Read the records of `__consumer_offsets` (Fetch) and count the offset commits in them. |
 | `lag_timestamps` | `false` | Read `lag_seconds` from the headers of the batches at the groups' committed offsets (Fetch). |
@@ -1041,6 +1081,19 @@ committed offsets, and MUST send no request that changes the cluster.
   MUST report `brokers`, `[]` in the others. The shards of a cluster together
   MUST report what the whole does, each group, topic, broker and commit
   once.
+- With `metadata_ttl`, a scrape of a shard, `n` above 1, MAY take the names of
+  the topics, and the leaders of other shards' topics, from metadata that
+  another scrape of the same collector, broker and login read at most
+  `metadata_ttl` before, and nothing else. The first shard MUST read it itself.
+  The others MUST ask the metadata of their own chosen topics and of
+  `__consumer_offsets`, and when the cluster ID is not that shared, the whole
+  MUST be read again. A partition of another shard's topic whose newest offset
+  the shared leader did not give, or that is not among the shared, MUST be
+  asked again of the leader the metadata then names, and what that made good
+  MUST NOT be among `errors`. One scrape reads while the others wait, each for
+  half of its time at most, after which it reads it itself. The answer MUST
+  count in the response limit of every scrape that has it, and those kept MUST
+  come to 32 MiB at most, but for the last read.
 - A partition's `lag_seconds` MUST be estimated from the newest offsets of
   the scrapes before, kept in memory by collector, target and cluster ID
   with the time each was read: 0 when the committed offset is the newest

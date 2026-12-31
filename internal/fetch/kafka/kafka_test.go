@@ -575,6 +575,13 @@ func forgetKafkaClusters() {
 			defer kafkaHistories.Unlock()
 			kafkaHistories.clusters, kafkaHistories.used = map[string]*kafkaClusterHistory{}, map[string]time.Time{}
 		},
+		func() {
+			kafkaViews.Lock()
+			defer kafkaViews.Unlock()
+			for key, shared := range kafkaViews.kept {
+				dropView(key, shared)
+			}
+		},
 	} {
 		forget()
 	}

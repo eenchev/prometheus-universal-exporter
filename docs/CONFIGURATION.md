@@ -733,7 +733,8 @@ IAM by `sasl_mechanism: AWS_MSK_IAM`, for `region`. `include_topics`,
 choose what it reports. `log_dirs` adds the disk the brokers, the topics and
 the partitions take, and `topic_configs` the topics' settings it names.
 `offset_commits` counts the groups' offset commits, and `lag_timestamps`
-reads the lag in seconds from the messages' timestamps. `tls` is for a target written `tls://`, and
+reads the lag in seconds from the messages' timestamps. `metadata_ttl` lets
+the shards of a cluster share its metadata. `tls` is for a target written `tls://`, and
 `allowed_targets` and `denied_targets` apply too. The
 decoder is `json`. Its table is in [Kafka](KAFKA.md#a-collector).
 

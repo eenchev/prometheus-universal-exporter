@@ -1032,9 +1032,18 @@ func tcpRead(ctx context.Context, conn io.Reader, address tcpAddress, terminator
 			return nil, "", fmt.Errorf("the server closed the connection after %d bytes, and the answer does not end with request.terminator %q", len(body), terminator)
 		case len(terminator) > 0:
 			return nil, "", fetch.NetFailure(ctx, fmt.Errorf("reading from %s: no answer ending with request.terminator %q came, %d bytes read: %w", address.hostPort, terminator, len(body), err))
+		case !tcpTimedOut(err) && ctx.Err() == nil:
+			return nil, "", tcpBroken(address, len(body), err)
 		}
 		return nil, "", fetch.NetFailure(ctx, fmt.Errorf("reading from %s: the server kept the connection open, %d bytes read; without request.terminator the answer ends when the server closes it: %w", address.hostPort, len(body), err))
 	}
+}
+
+// tcpBroken is the failure of an answer the server's close was to end, whose
+// connection broke instead, as by the reset of a server that closes with what
+// it was sent left unread. The n bytes read may not be all of it.
+func tcpBroken(address tcpAddress, n int, err error) error {
+	return fmt.Errorf("reading from %s: the connection broke after %d bytes, before the server closed it, so the answer may be cut short: %w", address.hostPort, n, err)
 }
 
 // tcpEndKey is the key that says where the answer ends, for a refusal.

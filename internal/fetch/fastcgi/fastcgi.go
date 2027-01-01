@@ -147,8 +147,6 @@ func (f *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		// (RFC 3875, 6.2.3), which a web server sends on as a 302.
 		resp.StatusCode, resp.Status = http.StatusFound, "302 Found"
 	}
-	// The rest of the headers' reader, then whatever else comes, as one
-	// body that the headers' bound no longer holds.
 	// What the application wrote to its stderr before its headers, as
 	// PHP-FPM writes "Primary script unknown" before its 404.
 	if len(out.stderr) > 0 {
@@ -159,6 +157,8 @@ func (f *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			return r
 		}, string(out.stderr)), "\uFFFD")))
 	}
+	// The rest of the headers' reader, then whatever else comes, as one
+	// body that the headers' bound no longer holds.
 	resp.Body = &answerBody{r: io.MultiReader(reader, out), ctx: ctx, close: closeAll}
 	return resp, nil
 }

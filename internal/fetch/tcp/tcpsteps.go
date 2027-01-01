@@ -186,6 +186,8 @@ func tcpReadStep(ctx context.Context, reader *bufio.Reader, address tcpAddress, 
 			return nil, model.Errorf("the server closed the connection after %d bytes of the answer to request.steps[%d], %s, which does not match its until %q", len(answer), i, model.Quoted(answer), until)
 		case pattern != nil:
 			return nil, fetch.NetFailure(ctx, model.Errorf("reading from %s: the answer to request.steps[%d], %d bytes, %s, did not come to match its until %q: %w", address.hostPort, i, len(answer), model.Quoted(answer), until, err))
+		case !tcpTimedOut(err) && ctx.Err() == nil:
+			return nil, tcpBroken(address, len(answer), err)
 		}
 		return nil, fetch.NetFailure(ctx, fmt.Errorf("reading from %s: the server kept the connection open after the last step, %d bytes read; a last step without until reads until the server closes it: %w", address.hostPort, len(answer), err))
 	}

@@ -809,7 +809,9 @@ row has (in alphabetical order), `value` as the text writes it (`NaN`,
   row without the label sorts last in either direction.
 - **Filtering**: the filter box keeps the rows whose name, `label=value` or
   value contains its text, in any letter case, and *Metric* keeps the rows
-  of one metric. The page says how many rows are left, `3 of 12 series`.
+  of one metric. The page says how many rows are left, `3 of 12 rows`. A
+  histogram or a summary is one series in the run's result and several rows
+  here.
 - **Lint**: a [metric lint](#metric-lint) finding is shown on the rows of
   the metric it names, in a `lint` column, as its rule, which opens to show
   the advice. A series does not record the rule that produced it, so a

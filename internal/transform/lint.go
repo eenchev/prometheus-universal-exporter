@@ -423,7 +423,10 @@ func lintStyleAdvice(name string, typ model.MetricType) []string {
 // lintMissingHelp is missing-help's advice on the metric name of c.
 func lintMissingHelp(c *model.Collector, name string) LintFinding {
 	how := "set the rule's description"
-	if c.Transform.Type == "python" && !slices.ContainsFunc(c.Derived, func(d model.DerivedRule) bool { return ExportedMetricName(c, d.Name) == name }) {
+	switch {
+	case slices.ContainsFunc(c.Derived, func(d model.DerivedRule) bool { return ExportedMetricName(c, d.Name) == name }):
+		how = "set the derived entry's description"
+	case c.Transform.Type == "python":
 		how = "give it a help in the script"
 	}
 	return LintFinding{Collector: c.Name, Rule: model.LintMissingHelp, Metric: name, Message: "the metric has no help text, so whoever finds it in Prometheus or Grafana is not told what it measures; " + how}

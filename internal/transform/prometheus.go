@@ -192,7 +192,9 @@ func prometheusRuleSeries(ctx context.Context, c *model.Collector, rule *model.M
 
 // prometheusRuleLabels gives metric, made of source, the rule's labels: a
 // constant one, or one that copies a label of the series, cut where the
-// rule says so.
+// rule says so. A copy is of the label as the target wrote it, whatever the
+// rule's other labels set, so two labels can trade values and the order of
+// the labels does not matter.
 func prometheusRuleLabels(metric *model.Metric, source *model.Metric, rule *model.MetricRule, c *model.Collector, cuts *labelCuts) {
 	switch {
 	case len(rule.Labels) > 0:
@@ -208,7 +210,7 @@ func prometheusRuleLabels(metric *model.Metric, source *model.Metric, rule *mode
 	for _, label := range rule.Labels {
 		if label.Static() {
 			metric.Labels[label.Name] = label.Value
-		} else if value, ok := metric.Labels[label.Expression]; ok {
+		} else if value, ok := source.Labels[label.Expression]; ok {
 			metric.Labels[label.Name] = value
 		}
 		// A rule without a name keeps each series' own name, which

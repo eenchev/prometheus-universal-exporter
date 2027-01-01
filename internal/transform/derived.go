@@ -416,13 +416,8 @@ func deriveSeries(ctx context.Context, set *model.MetricSet, c *model.Collector)
 			err = derivedTaken(d)
 		} else {
 			series, err = deriveEntry(d, families)
-			if !d.Hidden && len(series) > 0 {
-				for _, suffix := range model.SeriesSuffixes(series[0].Type) {
-					if taken[d.Name+suffix] {
-						series, err = nil, derivedSuffixTaken(d, suffix)
-						break
-					}
-				}
+			if clash := derivedSuffixTaken(d, series, taken); clash != nil {
+				series, err = nil, clash
 			}
 		}
 		if err != nil {
@@ -440,21 +435,7 @@ func deriveSeries(ctx context.Context, set *model.MetricSet, c *model.Collector)
 		if _, read := families[d.Name]; read {
 			families[d.Name] = series
 		}
-		if len(series) > 0 {
-			for _, suffix := range model.SeriesSuffixes(series[0].Type) {
-				if _, read := families[d.Name+suffix]; read {
-					var family []model.Metric
-					for j := range series {
-						family = appendSuffixed(family, &series[j], suffix)
-					}
-					families[d.Name+suffix] = family
-				}
-				// A later entry of this name would be one of its series.
-				if _, exported := taken[d.Name+suffix]; exported && !d.Hidden {
-					taken[d.Name+suffix] = true
-				}
-			}
-		}
+		shareSuffixed(d, series, families, taken)
 		if d.Hidden || len(series) == 0 {
 			continue
 		}

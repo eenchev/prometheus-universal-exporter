@@ -102,9 +102,39 @@ func derivedBucketAdvice(base string) string {
 }
 
 // derivedSuffixTaken is derivedTaken of a histogram that would be written as
-// series of a name the scrape's series have.
-func derivedSuffixTaken(d *model.DerivedRule, suffix string) error {
-	return fmt.Errorf("derived %q is a histogram, which is written as %q too, the name of a family the scrape's series have already; give the entry another name", d.Name, d.Name+suffix)
+// series of a name the scrape's series have; nil for any other entry.
+func derivedSuffixTaken(d *model.DerivedRule, series []model.Metric, taken map[string]bool) error {
+	if d.Hidden || len(series) == 0 {
+		return nil
+	}
+	for _, suffix := range model.SeriesSuffixes(series[0].Type) {
+		if taken[d.Name+suffix] {
+			return fmt.Errorf("derived %q is a histogram, which is written as %q too, the name of a family the scrape's series have already; give the entry another name", d.Name, d.Name+suffix)
+		}
+	}
+	return nil
+}
+
+// shareSuffixed gives the later entries the series that d's histograms are
+// written as, where they read them, and takes those names where d is
+// exported, so that no later entry is exported under one.
+func shareSuffixed(d *model.DerivedRule, series []model.Metric, families map[string][]model.Metric, taken map[string]bool) {
+	if len(series) == 0 {
+		return
+	}
+	for _, suffix := range model.SeriesSuffixes(series[0].Type) {
+		name := d.Name + suffix
+		if _, read := families[name]; read {
+			var family []model.Metric
+			for i := range series {
+				family = appendSuffixed(family, &series[i], suffix)
+			}
+			families[name] = family
+		}
+		if _, exported := taken[name]; exported && !d.Hidden {
+			taken[name] = true
+		}
+	}
 }
 
 // appendSuffixed appends to family what the histogram or summary m is

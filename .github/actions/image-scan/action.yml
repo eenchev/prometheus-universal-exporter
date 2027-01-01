@@ -9,7 +9,7 @@
 #   when `enforce` is true: a rebuild, or a bump of what the Dockerfile pins,
 #   removes it, so it is not shipped.
 # - Critical ones without a fix, and every high one, are reported for review
-#   on the run's summary page and as warnings, and fail nothing.
+#   on the run's summary page, in its log and as warnings, and fail nothing.
 #
 # Grype rather than Trivy: Trivy's GitHub Actions had their release tags
 # replaced with malicious code in March 2026 (CVE-2026-33634). The action is
@@ -72,6 +72,9 @@ runs:
             printf '%s' "$found" | jq -r '.[] | "| \(.id) | \(.severity) | \(.package) | \(.version) | \(.kind) | \(if .fix == "fixed" then "fixed in " + .fixed_in else .fix end) |"'
           fi
         } >> "$GITHUB_STEP_SUMMARY"
+        # The log has the list too: the summary is read on the web page alone,
+        # the log by gh and the API as well.
+        printf '%s' "$found" | jq -r '.[] | "\(.severity) \(.id) \(.package) \(.version) (\(.kind)): \(if .fix == "fixed" then "fixed in " + .fixed_in else .fix end)"'
         if [ "$high" -gt 0 ] || [ "$critical" -gt "$blocking" ]; then
           echo "::warning title=Image vulnerabilities::$high high and $((critical - blocking)) unfixed critical vulnerabilities in $IMAGE to review; see the run summary"
         fi

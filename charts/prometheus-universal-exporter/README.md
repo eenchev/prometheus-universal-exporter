@@ -150,7 +150,7 @@ helm upgrade prometheus-universal-exporter \
   -f values.yaml
 ```
 
-A configuration change rolls the exporter Deployment automatically.
+A configuration change rolls the exporter Deployment automatically. With `server.configWatchInterval`, a change of `web.ui` alone does not ([Switching the web pages](#switching-the-web-pages)). With the target allocator, it reaches the exporter pods without a rollout.
 
 With the [target allocator](#target-allocator), give `--wait`, and
 `--rollback-on-failure` (`--atomic` in Helm 3), which waits too, a longer
@@ -1174,7 +1174,7 @@ config:
         ui:
           enabled: true
           debug: full
-          debug_until: 2027-01-02T18:00:00Z
+          debug_until: 2027-01-02T18:00:00Z # a time to come: debugging ends then by itself
       collectors: []
 ```
 
@@ -2001,7 +2001,9 @@ NetworkPolicy (`allocator.networkPolicy.enabled`).
   with `config.enabled: false`) and two ConfigMaps of its own:
   `<fullname>-allocator-static-targets` from `allocator.staticTargets.data`,
   and `<fullname>-allocator-probe-targets` from `allocator.probeJobs`. A
-  change to any of them rolls the allocator, not the exporter.
+  change to any of them rolls the allocator, not the exporter. A change of
+  `web.ui` alone rolls neither
+  ([Switching the web pages](#switching-the-web-pages)).
 * A new allocator pod counts as available `minReadySeconds` after it is
   ready. Its `/ready` answers once it has read its files, but it needs longer
   before it hands out targets. Its first member list takes effect no sooner
@@ -2371,7 +2373,8 @@ NetworkPolicy also lets its pods reach the allocator.
 Each allocator pod serves a status page at `/` on port 9116. It shows the
 instance, its peers and which pod leads, the members, how the targets are
 distributed among them, and the discovery sources
-([Status page](../../docs/ALLOCATOR.md#status-page)). The chart exposes the
+([Status page](../../docs/ALLOCATOR.md#status-page)), unless `web.ui.enabled`
+in `config.yaml` is `false`. The chart exposes the
 port inside the cluster only. To reach a pod's page, use `kubectl
 port-forward`, which the allocator's NetworkPolicy does not block, and open
 the forwarded port, 9116 on your machine, in a browser:

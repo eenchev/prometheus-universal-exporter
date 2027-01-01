@@ -21,7 +21,11 @@ The top-level keys are:
 - [`denied_targets`](REQUESTS-CONNECTIONS.md#restricting-targets): hosts,
   addresses and networks that no collector may reach, added to every
   collector's own `denied_targets`.
-- `web`: the exporter's own settings.
+- `web`: the exporter's own settings: `basic_auth`, the
+  [credential](AUTHENTICATION.md#reaching-the-target) its endpoints ask for;
+  `self_metrics`, the [groups](SELF-METRICS.md#groups) of its own metrics; and
+  `ui`, its web pages and debug tools, which a reload
+  [switches on and off](ENDPOINTS.md#switching-the-pages-on-and-off).
 - `otlp`: export over [OTLP](OTLP.md) of probe results, the exporter's own
   metrics and, with `otlp.logs`, its own log.
 

@@ -60,9 +60,10 @@ func MetricSource(c *model.Collector, name string) (source NameSource, ok bool) 
 
 // exportedAs reports whether a rule or an entry named declared, of type typ,
 // exports series named name. A prometheus rule may leave its type to the
-// target, so its series may be a histogram's.
+// target, so its series may be a histogram's, and so may those of a derived
+// sum of a family that only a scrape shows the type of.
 func exportedAs(c *model.Collector, declared string, typ model.MetricType, name string) bool {
-	if typ == "" && c.Transform.Type == "prometheus" {
+	if typ == "" && (c.Transform.Type == "prometheus" || c.Transform.Type == "python") {
 		typ = model.HistogramMetricType
 	}
 	for _, suffix := range append([]string{""}, model.SeriesSuffixes(typ)...) {

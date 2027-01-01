@@ -39,6 +39,12 @@ import (
 //   - difference [a, b] is a - b, and ratio [a, b] is a / b, with the
 //     series of the two matched by label sets.
 //
+// An operand is one number a series. Of a histogram or a summary x, x_sum and
+// x_count are such numbers, read as the series of those names that x is
+// written as, so an average is ratio: [x_sum, x_count]. x itself has no one
+// value, with one exception: sum with by adds up the series of a histogram x
+// into one histogram per set of values of the labels (derivedhistogram.go).
+//
 // Matching is PromQL's one-to-one matching without on or ignoring. Series
 // of the operands match when their labels are equal, names and values; a
 // label with an empty value counts as no label. No derived series is made
@@ -101,11 +107,15 @@ func DescribeDerived(d *model.DerivedRule) string {
 // python script and of a prometheus pass-through are named by the target
 // and the script at run time. So for such a collector, an operand no rule
 // names is accepted and read from the series of that name each scrape
-// makes. An operand a rule names is checked like any other. Only a
-// counter, a gauge or an untyped family can be an operand: a histogram or
-// a summary has no single value to add. Such a family that only a scrape
-// reveals is read as no series, and is reported as a failure of the entry,
-// under error_mode log (deriveSeries).
+// makes. An operand a rule names is checked like any other. A histogram or
+// a summary is an operand only by its _sum or its _count, and a histogram
+// also where by adds it up. Such a family that only a scrape reveals, and
+// the entry cannot read, makes no series, and is reported as a failure of
+// the entry, under error_mode log (deriveSeries).
+//
+// A sum with by has the type of what it adds up: histogram of a histogram.
+// Where only a scrape shows that, an entry without a type keeps none, and
+// deriveEntry settles it.
 func CheckDerived(x *model.Collector) error {
 	if len(x.Derived) == 0 {
 		return nil
@@ -130,14 +140,25 @@ func CheckDerived(x *model.Collector) error {
 	var errs []error
 	for i := range x.Derived {
 		d := &x.Derived[i]
+		_, operands := derivedOperation(d)
 		if d.Type == "" {
 			d.Type = model.GaugeMetricType
+			if d.By != nil && len(d.Sum) == 1 {
+				switch kind := derivedOperandType(x, d.Sum[0], ruleTypes, earlier); {
+				case kind == model.HistogramMetricType:
+					d.Type = kind
+				case kind == "" && runTimeNames:
+					d.Type = ""
+				}
+			}
 		}
 		err := checkDerivedEntry(x, i, ruleTypes, earlier, runTimeNames)
 		errs = append(errs, err)
-		_, operands := derivedOperation(d)
 		for _, name := range operands {
 			read[name] = true
+			if of, ok := derivedHistogramOf(x.Derived[:i], name); ok {
+				read[x.Derived[of].Name] = true
+			}
 		}
 		if _, twice := earlier[d.Name]; !twice && d.Name != "" {
 			earlier[d.Name] = i
@@ -179,8 +200,14 @@ func checkDerivedEntry(x *model.Collector, index int, ruleTypes map[string]model
 	if first, twice := earlier[d.Name]; twice {
 		return fmt.Errorf("%s is the name of derived entry %d too; give each entry a name of its own", where, first+1)
 	}
-	if !slices.Contains(model.DerivedMetricTypes, string(d.Type)) {
-		return fmt.Errorf("%s has type %q; a derived series is one number, so use %s", where, d.Type, model.Choices(model.DerivedMetricTypes))
+	if d.Type != "" && !slices.Contains(model.DerivedMetricTypes, string(d.Type)) {
+		return fmt.Errorf("%s has type %q; use %s", where, d.Type, model.Choices(model.DerivedMetricTypes))
+	}
+	if d.Type == model.HistogramMetricType && d.By == nil {
+		return fmt.Errorf("%s has type %q, which only a sum with by of one histogram has; any other derived series is one number, so use gauge, counter or untyped", where, d.Type)
+	}
+	if err := checkDerivedHistogramNames(x, index, ruleTypes); err != nil {
+		return err
 	}
 	if limit := x.Limits.MaxHelpLength; limit > 0 && len(d.Description) > limit {
 		return fmt.Errorf("%s description is %d bytes, longer than limits.max_help_length %d, so every series would fail validation; shorten it or raise the limit", where, len(d.Description), limit)
@@ -224,22 +251,70 @@ func checkDerivedEntry(x *model.Collector, index int, ruleTypes map[string]model
 		if operand == d.Name {
 			return fmt.Errorf("%s %s reads itself; an entry reads the collector's rules and the derived entries before it", where, op)
 		}
-		if _, ok := earlier[operand]; ok {
-			continue
+		if err := checkDerivedOperand(x, index, op, operand, ruleTypes, earlier, runTimeNames); err != nil {
+			return err
 		}
-		t, isRule := ruleTypes[operand]
-		if !isRule {
-			if later := slices.IndexFunc(x.Derived[index+1:], func(e model.DerivedRule) bool { return e.Name == operand }); later >= 0 {
-				return fmt.Errorf("%s %s reads %q, the derived entry %d, which comes after it; the entries are computed in order, so move %q above it", where, op, operand, index+later+2, operand)
+	}
+	return nil
+}
+
+// checkDerivedHistogramNames refuses the entry at index where it is a
+// histogram written as series of a name a rule or an earlier entry has, or
+// has the name of such a series of an earlier one.
+func checkDerivedHistogramNames(x *model.Collector, index int, ruleTypes map[string]model.MetricType) error {
+	d, where := &x.Derived[index], DerivedWhere(x, index)
+	for _, e := range x.Derived[:index] {
+		for _, pair := range [][2]*model.DerivedRule{{&e, d}, {d, &e}} {
+			histogram, other := pair[0], pair[1]
+			for _, suffix := range model.SeriesSuffixes(histogram.Type) {
+				if histogram.Name != "" && other.Name == histogram.Name+suffix {
+					return fmt.Errorf("%s clashes with derived %q: the histogram %q is written as series named %q; give one of them another name", where, e.Name, histogram.Name, other.Name)
+				}
 			}
-			if runTimeNames {
-				continue
+		}
+	}
+	for _, suffix := range model.SeriesSuffixes(d.Type) {
+		if _, clash := ruleTypes[d.Name+suffix]; clash {
+			return fmt.Errorf("%s is a histogram, which is written as series named %q too, the name of a rule of the collector; give it another name", where, d.Name+suffix)
+		}
+	}
+	return nil
+}
+
+// checkDerivedOperand checks that the entry at index can read operand.
+func checkDerivedOperand(x *model.Collector, index int, op, operand string, ruleTypes map[string]model.MetricType, earlier map[string]int, runTimeNames bool) error {
+	d, where := &x.Derived[index], DerivedWhere(x, index)
+	_, isRule := ruleTypes[operand]
+	if _, isEntry := earlier[operand]; !isRule && !isEntry {
+		if base, suffix, ok := derivedSuffixed(x, operand, ruleTypes, earlier); ok {
+			if suffix == "_bucket" {
+				return fmt.Errorf("%s %s reads %q, %s", where, op, operand, derivedBucketAdvice(base))
 			}
-			return fmt.Errorf("%s %s reads %q, which is neither a rule of the collector nor an earlier derived entry; write the name of one, as it is written, without metrics_prefix", where, op, operand)
+		} else {
+			if later := slices.IndexFunc(x.Derived[index+1:], func(e model.DerivedRule) bool {
+				if e.Name == operand {
+					return true
+				}
+				histogram := e.Type == model.HistogramMetricType || e.By != nil && len(e.Sum) == 1 && ruleTypes[e.Sum[0]] == model.HistogramMetricType
+				return histogram && e.Name != "" && slices.ContainsFunc(model.SeriesSuffixes(model.HistogramMetricType), func(suffix string) bool { return operand == e.Name+suffix })
+			}); later >= 0 {
+				at := index + later + 1
+				if name := x.Derived[at].Name; name != operand {
+					return fmt.Errorf("%s %s reads %q, a series of the histogram %q, the derived entry %d, which comes after it; the entries are computed in order, so move %q above it", where, op, operand, name, at+1, name)
+				}
+				return fmt.Errorf("%s %s reads %q, the derived entry %d, which comes after it; the entries are computed in order, so move %q above it", where, op, operand, at+1, operand)
+			}
+			if !runTimeNames {
+				return fmt.Errorf("%s %s reads %q, which is neither a rule of the collector nor an earlier derived entry; write the name of one, as it is written, without metrics_prefix", where, op, operand)
+			}
 		}
-		if t == model.HistogramMetricType || t == model.SummaryMetricType {
-			return fmt.Errorf("%s %s reads %q, a %s, which has no one value to compute with; read a counter, a gauge or an untyped family", where, op, operand, t)
-		}
+	}
+	kind := derivedOperandType(x, operand, ruleTypes, earlier)
+	if problem := derivedTypeProblem(d, operand, kind); problem != "" {
+		return fmt.Errorf("%s %s reads %s", where, op, problem)
+	}
+	if kind == model.HistogramMetricType && slices.Contains(*d.By, "le") {
+		return fmt.Errorf("%s by lists le, the label of the buckets of the histogram %q, which are kept as they are; take le out", where, operand)
 	}
 	return nil
 }
@@ -297,6 +372,11 @@ func deriveSeries(ctx context.Context, set *model.MetricSet, c *model.Collector)
 		}
 		if !d.Hidden {
 			taken[d.Name] = false
+			if derivedMayBeHistogram(d) {
+				for _, suffix := range model.SeriesSuffixes(model.HistogramMetricType) {
+					taken[d.Name+suffix] = false
+				}
+			}
 		}
 	}
 	for i := range set.Metrics {
@@ -308,10 +388,13 @@ func deriveSeries(ctx context.Context, set *model.MetricSet, c *model.Collector)
 			taken[m.Name] = true
 		}
 		// A histogram or summary is written as series named after it, which
-		// an entry's name may be too.
+		// an operand or an entry's name may be too.
 		for _, suffix := range model.SeriesSuffixes(m.Type) {
 			if seen, exported := taken[m.Name+suffix]; exported && !seen {
 				taken[m.Name+suffix] = true
+			}
+			if family, wanted := families[m.Name+suffix]; wanted {
+				families[m.Name+suffix] = appendSuffixed(family, m, suffix)
 			}
 		}
 	}
@@ -329,16 +412,25 @@ func deriveSeries(ctx context.Context, set *model.MetricSet, c *model.Collector)
 		}
 		var series []model.Metric
 		var err error
-		if taken[d.Name] {
+		if !d.Hidden && taken[d.Name] {
 			err = derivedTaken(d)
 		} else {
 			series, err = deriveEntry(d, families)
+			if !d.Hidden && len(series) > 0 {
+				for _, suffix := range model.SeriesSuffixes(series[0].Type) {
+					if taken[d.Name+suffix] {
+						series, err = nil, derivedSuffixTaken(d, suffix)
+						break
+					}
+				}
+			}
 		}
 		if err != nil {
 			// A histogram or summary that only a scrape reveals
 			// (CheckDerived), or a name the scrape's series already use
-			// (derivedTaken). The entry continues without series, as a
-			// rule under log does, and is reported. Only a done context
+			// (derivedTaken), or histograms of different buckets
+			// (addHistogramsUp). The entry continues with the series it
+			// could make, as a rule under log does, and is reported. Only a done context
 			// stops it, as it stops every rule (handleMetricError).
 			rule := derivedRule(d)
 			if !handleMetricError(ctx, c, rule, err) {
@@ -348,6 +440,21 @@ func deriveSeries(ctx context.Context, set *model.MetricSet, c *model.Collector)
 		if _, read := families[d.Name]; read {
 			families[d.Name] = series
 		}
+		if len(series) > 0 {
+			for _, suffix := range model.SeriesSuffixes(series[0].Type) {
+				if _, read := families[d.Name+suffix]; read {
+					var family []model.Metric
+					for j := range series {
+						family = appendSuffixed(family, &series[j], suffix)
+					}
+					families[d.Name+suffix] = family
+				}
+				// A later entry of this name would be one of its series.
+				if _, exported := taken[d.Name+suffix]; exported && !d.Hidden {
+					taken[d.Name+suffix] = true
+				}
+			}
+		}
 		if d.Hidden || len(series) == 0 {
 			continue
 		}
@@ -355,6 +462,7 @@ func deriveSeries(ctx context.Context, set *model.MetricSet, c *model.Collector)
 			return err
 		}
 		out = append(out, series...)
+		taken[d.Name] = true
 	}
 	if len(out) > 0 {
 		// Clipped, so that a prometheus pass-through's series, the decoded
@@ -397,53 +505,62 @@ func derivedAbsent(c *model.Collector, index int, families map[string][]model.Me
 				add(of)
 			}
 		case len(families[name]) == 0:
+			if of, ok := derivedHistogramOf(c.Derived[:index], name); ok && len(absent[c.Derived[of].Name]) > 0 {
+				for _, of := range absent[c.Derived[of].Name] {
+					add(of)
+				}
+				continue
+			}
 			add(name)
 		}
 	}
 	return out
 }
 
-// deriveEntry computes one entry's series from the families gathered.
+// deriveEntry computes one entry's series from the families gathered. With
+// an error it may still return series: those of a histogram's sum by labels
+// that could be made.
 func deriveEntry(d *model.DerivedRule, families map[string][]model.Metric) ([]model.Metric, error) {
 	op, operands := derivedOperation(d)
 	for _, name := range operands {
 		for i := range families[name] {
-			if t := families[name][i].Type; t == model.HistogramMetricType || t == model.SummaryMetricType {
-				return nil, fmt.Errorf("derived %s reads %q, a %s, which has no one value to compute with", op, name, t)
+			m := &families[name][i]
+			if m.Name != name && m.Type == model.HistogramMetricType {
+				return nil, fmt.Errorf("derived %s reads %q, %s", op, name, derivedBucketAdvice(m.Name))
+			}
+			if problem := derivedTypeProblem(d, name, m.Type); problem != "" {
+				return nil, fmt.Errorf("derived %s reads %s", op, problem)
 			}
 		}
+	}
+	if d.By != nil {
+		if family := families[operands[0]]; len(family) > 0 && family[0].Type == model.HistogramMetricType {
+			return addHistogramsUp(d, family)
+		}
+	}
+	typ := d.Type
+	if typ == "" {
+		typ = model.GaugeMetricType
 	}
 	derived := func(labels map[string]string, value float64) (model.Metric, bool) {
 		if math.IsNaN(value) || math.IsInf(value, 0) {
 			return model.Metric{}, false
 		}
-		return model.Metric{Name: d.Name, Help: d.Description, Type: d.Type, Value: value, Labels: labels}, true
+		return model.Metric{Name: d.Name, Help: d.Description, Type: typ, Value: value, Labels: labels}, true
 	}
 	var out []model.Metric
 	if d.By != nil {
-		by := *d.By
-		index := map[string]int{}
+		groups := groupsBy{by: *d.By, index: map[string]int{}}
 		var sums []float64
-		var labels []map[string]string
 		for _, m := range families[operands[0]] {
-			kept := map[string]string{}
-			for _, name := range by {
-				if value := m.Labels[name]; value != "" {
-					kept[name] = value
-				}
-			}
-			key := labelSetKey(kept)
-			at, seen := index[key]
-			if !seen {
-				at = len(sums)
-				index[key] = at
+			at := groups.of(&m)
+			if at == len(sums) {
 				sums = append(sums, 0)
-				labels = append(labels, kept)
 			}
 			sums[at] += m.Value
 		}
 		for i, sum := range sums {
-			if m, ok := derived(labels[i], sum); ok {
+			if m, ok := derived(groups.labels[i], sum); ok {
 				out = append(out, m)
 			}
 		}
@@ -497,6 +614,32 @@ func deriveEntry(d *model.DerivedRule, families map[string][]model.Metric) ([]mo
 		}
 	}
 	return out, nil
+}
+
+// groupsBy are the sets of values of the labels by keeps, each with a place
+// in the order of its first series.
+type groupsBy struct {
+	by     []string
+	index  map[string]int
+	labels []map[string]string
+}
+
+// of is the place of the group of m.
+func (g *groupsBy) of(m *model.Metric) int {
+	kept := map[string]string{}
+	for _, name := range g.by {
+		if value := m.Labels[name]; value != "" {
+			kept[name] = value
+		}
+	}
+	key := labelSetKey(kept)
+	at, seen := g.index[key]
+	if !seen {
+		at = len(g.labels)
+		g.index[key] = at
+		g.labels = append(g.labels, kept)
+	}
+	return at
 }
 
 // labelSetKey is a key of a label set that two sets share when they have

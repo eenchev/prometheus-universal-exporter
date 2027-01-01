@@ -30,6 +30,8 @@ when a metric cannot be extracted. The keys of a rule are in
 - [Programs written for jq](#programs-written-for-jq)
 - [Histograms from a list of values](#histograms-from-a-list-of-values)
 - [Derived series](#derived-series)
+  - [Histograms and summaries in derived series](#histograms-and-summaries-in-derived-series)
+  - [When derived series are computed](#when-derived-series-are-computed)
 - [Conditional metrics and labels](#conditional-metrics-and-labels)
 - [When a metric cannot be extracted](#when-a-metric-cannot-be-extracted)
   - [When the XPath engine fails on an expression](#when-the-xpath-engine-fails-on-an-expression)
@@ -1812,6 +1814,10 @@ derived:
     by: [queue]
 ```
 
+A histogram or a summary is read by its sum and its count, as
+[described below](#histograms-and-summaries-in-derived-series). `sum` with
+`by` also adds up whole histograms.
+
 **Matching.** "Series by series" means what PromQL does when it matches two
 vectors one to one without `on` or `ignoring`. A series of `a` is paired with
 the series of `b` that has exactly the same labels, names and values (a
@@ -1834,6 +1840,59 @@ series. A `ratio` over 0, such as the hit ratio of a server that has had no
 get yet, is left out instead of being exported as NaN, which no query can
 use. This is not a failure: the target answered every value it was asked
 for.
+
+### Histograms and summaries in derived series
+
+An entry computes with one number per series. A histogram or a summary `x`
+has two, `x_sum` and `x_count`, and an entry reads them by those names. So
+the average is their ratio:
+
+```yaml
+derived:
+  - name: request_duration_average_seconds
+    ratio: [request_duration_seconds_sum, request_duration_seconds_count]
+```
+
+A histogram that has counted nothing has no average, and makes no series.
+What the average covers depends on who keeps the histogram:
+
+- A [histogram from a list of values](#histograms-from-a-list-of-values) is
+  made anew on each scrape, so this is the average of the current list.
+- A histogram that the target keeps counts since the target started, so this
+  is the average since then, and after a while it barely moves. For the
+  average of the last 5 minutes, use Prometheus:
+  `rate(request_duration_seconds_sum[5m]) / rate(request_duration_seconds_count[5m])`.
+
+`sum` with `by` adds the histograms of many series up into one for each set
+of values of the labels: each bucket, the sum and the count. A target that
+has a histogram for every pod is then stored as one for every region:
+
+```yaml
+derived:
+  - name: region_request_duration_seconds
+    description: How long requests took, by region
+    sum: [request_duration_seconds]
+    by: [region]
+```
+
+The entry's type is `histogram`, which can be left out. Later entries can
+read its `_sum` and `_count`. The original histogram is still exported. To
+store only the result, drop the original in Prometheus with
+`metric_relabel_configs`.
+
+- Only histograms with the same bucket bounds can be added up. Where those
+  of one set of `by` labels differ, that set makes no series, the other sets
+  make theirs, and it is a failure of the entry, as described under
+  "Names known only at run time" below.
+- If one of the histograms has no `_sum` or no `_count`, the result has none
+  either. A sum that is not finite is left out too.
+- Exemplars are not carried over.
+- The quantiles of a summary cannot be added up. Its `_sum` and `_count` can.
+
+For a percentile, use `histogram_quantile` in Prometheus, over the original
+or the added-up histogram.
+
+### When derived series are computed
 
 **Where in the scrape.** The entries read the series as the rules produced
 them:
@@ -1868,8 +1927,11 @@ the rules.
   `limits.max_metric_name_length` as exported, and its `description` to
   `limits.max_help_length`.
 - Each operand is the name of a rule of the collector or of an earlier
-  entry, for a counter, a gauge or an untyped family. A histogram or a
-  summary has no single value to compute with.
+  entry, for a counter, a gauge or an untyped family, or the `_sum` or
+  `_count` of a histogram or a summary. A whole histogram is read only by
+  `sum` with `by`, and its `_bucket` by no entry.
+- `type: histogram` is allowed only on a `sum` with `by` of a histogram,
+  which takes no other type.
 - `sum` reads two or more families, and `difference` and `ratio` read two.
   `by` is allowed only with a `sum` of one family, with each label listed
   once.
@@ -1878,9 +1940,10 @@ the rules.
 `prometheus` pass-through are named at run time. Under those two transforms:
 
 - An operand that no rule names is accepted and read from the series of that
-  name that each scrape produces. If a scrape shows a family of that name to
-  be a histogram or a summary, the entry produces no series. That is a
-  failure of the entry under `error_mode: log`:
+  name that each scrape produces. `x_sum` and `x_count` are read from a
+  histogram or a summary `x` here too. If a scrape shows a family to be a
+  histogram or a summary that the entry cannot read, the entry produces no
+  series. That is a failure of the entry under `error_mode: log`:
   [logged](#when-a-metric-cannot-be-extracted) once per failing target,
   counted in `http_exporter_rule_failures_total` under the entry's name
   (which every entry has from 0), and shown by a debug probe.

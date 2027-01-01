@@ -1089,6 +1089,11 @@
                 "properties": {
                   "sum": {
                     "minItems": 2
+                  },
+                  "type": {
+                    "not": {
+                      "const": "histogram"
+                    }
                   }
                 }
               },
@@ -1116,7 +1121,7 @@
               ],
               "properties": {
                 "by": {
-                  "description": "With a sum of one family: adds up its series into one for each set of values of these labels, as the rules name them, the others dropped; [] makes one series of them all.",
+                  "description": "With a sum of one family: adds up its series into one for each set of values of these labels, as the rules name them, the others dropped; [] makes one series of them all. A histogram is added up into one histogram for each, bucket by bucket.",
                   "items": {
                     "minLength": 1,
                     "not": {
@@ -1137,7 +1142,7 @@
                   ]
                 },
                 "difference": {
-                  "description": "[a, b]: a - b, of the series of a and b matched by their label sets. Each a rule's name, as written, or an earlier entry's.",
+                  "description": "[a, b]: a - b, of the series of a and b matched by their label sets. Each a rule's name, as written, or an earlier entry's; of a histogram or a summary x, x_sum or x_count.",
                   "items": {
                     "minLength": 1,
                     "not": {
@@ -1163,7 +1168,7 @@
                   "type": "string"
                 },
                 "ratio": {
-                  "description": "[a, b]: a / b, of the series of a and b matched by their label sets. A ratio over 0 makes no series. Each a rule's name, as written, or an earlier entry's.",
+                  "description": "[a, b]: a / b, of the series of a and b matched by their label sets. A ratio over 0 makes no series. Each a rule's name, as written, or an earlier entry's; of a histogram or a summary x, x_sum or x_count.",
                   "items": {
                     "minLength": 1,
                     "not": {
@@ -1177,7 +1182,7 @@
                   "type": "array"
                 },
                 "sum": {
-                  "description": "Adds up the series of the families listed, two or more, matched by their label sets; with by, the series of the one family listed. Each a rule's name, as written, or an earlier entry's.",
+                  "description": "Adds up the series of the families listed, two or more, matched by their label sets; with by, the series of the one family listed. Each a rule's name, as written, or an earlier entry's; of a histogram or a summary x, x_sum or x_count.",
                   "items": {
                     "minLength": 1,
                     "not": {
@@ -1190,11 +1195,12 @@
                   "type": "array"
                 },
                 "type": {
-                  "description": "gauge, the default, counter or untyped: a derived series is one number.",
+                  "description": "gauge, the default, counter or untyped, for series of one number each. A sum with by of a histogram is a histogram, whether type is left out or says so.",
                   "enum": [
                     "gauge",
                     "counter",
                     "untyped",
+                    "histogram",
                     ""
                   ],
                   "type": "string"

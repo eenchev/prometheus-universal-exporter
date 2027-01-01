@@ -1847,7 +1847,8 @@ it got before them. PYTHON.md MUST say, in one place, what a rule of a
 A collector MAY set `derived`, a list of entries each computing a metric
 family from the collector's own series, the same way under every transform.
 An entry MUST have a `name` and MAY have a `description`, its help text, and
-a `type`, `gauge`, `counter` or `untyped`, defaulting to `gauge`; any other
+a `type`, `gauge`, `counter` or `untyped`, defaulting to `gauge`, or, of a
+histogram's sum with `by`, `histogram`, its default and only type; any other
 type MUST be rejected at load. It MUST set exactly one of `sum`,
 `difference` and `ratio`, each a list of the names of the families it reads:
 `sum` of two families or more MUST add up their series, `difference: [a, b]`
@@ -1859,7 +1860,16 @@ other operand, and a label set two series of one operand have, MUST make no
 derived series. `by` MUST be taken only beside a `sum` of exactly one
 family, whose series it MUST add up into one series for each set of values
 of the labels it lists, with those labels only, a label of an empty value
-being absent; `by: []` MUST give one series without labels. A result that is
+being absent; `by: []` MUST give one series without labels. An operand
+`x_sum` or `x_count` MUST be read from a histogram or a summary `x`, a
+rule's, an earlier entry's or one a scrape shows, as the number it is
+written with; one its source did not give MUST be no series. A `sum` with
+`by` of a histogram MUST add its series up into one histogram for each set
+of values, each bucket, the sum and the count, with no exemplars; a sum or a
+count that one of them lacks, and a sum that is not finite, MUST be left
+out. Histograms of a set that differ in their bounds MUST make no series of
+that set and MUST be a failure of the entry under `error_mode: log`, while
+the other sets make theirs. A result that is
 NaN or infinite, a ratio over 0 among them, MUST make no series and MUST NOT
 be a failure. A derived series MUST have no timestamp and no created
 timestamp.
@@ -1887,13 +1897,14 @@ no operation or more than one; a `sum` of fewer than two families without
 `by`, a `difference` or `ratio` of other than two; `by` beside another
 operation or a `sum` of other than one family, and a `by` label that is no
 label name or is listed twice; an operand that is empty, the entry itself, a
-later entry, a histogram or summary rule, or, under every transform but
+later entry, a histogram but for a `sum` with `by`, a summary, a
+histogram's `_bucket`, or, under every transform but
 `python` and `prometheus`, neither a rule's name nor an earlier entry's; and
 a hidden entry that no later entry reads. Under `python` and `prometheus`,
 whose series are named at run time, an operand no rule names MUST be taken
 and read from the series of that name each scrape makes; a family of it a
-scrape shows to be a histogram or a summary MUST make no series of the entry
-and MUST be a failure of the entry under `error_mode: log`, logged and
+scrape shows to be a histogram or a summary that the entry cannot read, or
+the `_bucket` of a histogram, MUST make no series of the entry and MUST be a failure of the entry under `error_mode: log`, logged and
 counted in `http_exporter_rule_failures_total` under the entry's name, a
 series every entry MUST have from 0. Under those two, an exported entry
 whose name is a family of the series the scrape made MUST make no series,

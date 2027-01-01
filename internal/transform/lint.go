@@ -287,11 +287,12 @@ func lintDerivedFamilies(c *model.Collector, out []*lintFamily) []*lintFamily {
 			continue
 		}
 		f := &lintFamily{name: ExportedMetricName(c, d.Name), typ: d.Type, help: d.Description, source: lintFromDerived}
-		if len(d.Ratio) > 0 {
+		if len(d.Ratio) > 0 && !lintIsAverage(d.Ratio) {
 			f.source = lintFromRatio
 		}
-		if f.typ == "" {
-			// The type CheckDerived gives an entry without one.
+		if f.typ == "" && d.By == nil {
+			// The type CheckDerived gives an entry without one. It leaves
+			// a sum with by without one when only a scrape shows it.
 			f.typ = model.GaugeMetricType
 		}
 		if d.By != nil {
@@ -305,6 +306,13 @@ func lintDerivedFamilies(c *model.Collector, out []*lintFamily) []*lintFamily {
 		out = append(out, f)
 	}
 	return out
+}
+
+// lintIsAverage reports whether a ratio is of a histogram's or summary's sum
+// and count, which is an average in the unit of the values, not a share.
+func lintIsAverage(ratio []string) bool {
+	base, ok := strings.CutSuffix(ratio[0], "_sum")
+	return ok && len(ratio) == 2 && ratio[1] == base+"_count"
 }
 
 // lintCollectorLabels are the label names transform.labels gives every

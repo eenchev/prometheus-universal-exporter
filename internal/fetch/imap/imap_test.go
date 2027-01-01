@@ -592,7 +592,7 @@ func TestIMAPConfigurationRules(t *testing.T) {
 // What is no IMAP server fails the scrape at once and within bounds: a
 // line without end, a literal longer than a line may be, an answer under
 // another tag, and responses past the response limit, which is a limit
-// exceeded.
+// exceeded. A server that says BYE and closes has its reason told.
 func TestAnIMAPScrapeGivesUpOnWhatIsNoIMAP(t *testing.T) {
 	endless := testutil.NewTCPStub(t, func(conn net.Conn) {
 		chunk := []byte(strings.Repeat("*", 4096))
@@ -614,12 +614,16 @@ func TestAnIMAPScrapeGivesUpOnWhatIsNoIMAP(t *testing.T) {
 			_, _ = fmt.Fprint(conn, "* OK ready\r\n")
 			_, _ = bufio.NewReader(conn).ReadString('\n')
 			_, _ = fmt.Fprint(conn, answer)
+			if strings.HasPrefix(answer, "* BYE") {
+				return
+			}
 			_, _ = bufio.NewReader(conn).ReadString('\n')
 		})
 	}
 	for name, tc := range map[string]struct{ answer, want string }{
 		"a literal too long": {"* CAPABILITY {99999999}\r\n", "a line of the response is longer than 65536 bytes"},
 		"another tag":        {"zz OK done\r\n", `the server answered "zz OK done", which is no IMAP response to the command`},
+		"a goodbye":          {"* BYE Too many connections\r\n", `CAPABILITY: the server closed the connection; it said BYE Too many connections`},
 		"an HTTP server":     {"HTTP/1.1 400 Bad Request\r\n\r\n", `which is no IMAP response to the command; is the target an IMAP server?`},
 	} {
 		stub := answering(tc.answer)

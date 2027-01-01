@@ -1284,6 +1284,7 @@ a scrape is labelled:
 | `the greeting of ..., [withheld; in the exporter's log], does not begin with 220, which request.starttls smtp needs ...` | The server will not serve the client, or speaks another protocol than `starttls` names. |
 | `... no answer ending with request.terminator "END\r\n" came, ...` | The terminator: written in double quotes, so that `\r\n` is a carriage return and a line feed, and the end of the whole answer. Or `send`: the server did not take it, and waits for more, often a line feed it lacks. |
 | `... the server kept the connection open, ...; without request.terminator ...` | The server does not close after answering: set `terminator`. |
+| `... the connection broke after ... bytes, before the server closed it, ...` | The connection was reset. Often the server closed with part of what it was sent unread: send no more than it reads. Or set `terminator`, which ends the answer before the close. |
 | `the server closed the connection after 0 bytes, ...` | The server refused what was sent: a ZooKeeper whose `4lw.commands.whitelist` does not name the word answers nothing and closes. |
 | `... the answer of ... is larger than the response limit ...` | Raise `max_response_bytes`, or send a command that answers less. |
 | `request.send is empty once param_<name> is filled in, ...` | The probe gave no value for a placeholder whose default is empty, and nothing else is in `send`: give the parameter, or a default. |
@@ -1467,7 +1468,8 @@ body is handed to them. Its keys:
   end with it, the terminator staying in the body, and a server that closes
   the connection before then MUST fail the scrape, saying how many bytes
   came. Without `terminator`, reading MUST stop when the server closes the
-  connection.
+  connection, and a connection that breaks instead, as by a reset, MUST fail
+  the scrape, saying so.
 - The answer MUST be held to the response limit as it arrives: once its
   bytes are past the limit the scrape MUST fail as a limit exceeded, without
   reading on; an answer of exactly the limit MUST be taken.

@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -147,6 +148,28 @@ func TestATCPServerThatNeverEndsItsAnswerFailsAtTheDeadline(t *testing.T) {
 			}
 			return nil
 		})
+	}
+}
+
+// A connection that breaks while the answer is read until the server closes
+// it, a reset here, fails the scrape at once and says so: not that the server
+// kept the connection open, and not with the answer read so far as if it were
+// whole.
+func TestATCPConnectionThatBreaksIsNotOneKeptOpen(t *testing.T) {
+	// Closing with a linger of 0 resets.
+	server := testutil.NewTCPStub(t, func(conn net.Conn) {
+		_, _ = testutil.ReadUntil(conn, "\n")
+		_ = conn.(*net.TCPConn).SetLinger(0)
+	})
+	for name, own := range map[string]TCPConfig{
+		"send":  {Send: "stats\r\n"},
+		"steps": {Steps: []TCPStep{{Send: "stats\r\n"}}},
+	} {
+		c := tcpCollector(t, func(c *model.Collector) { c.Request.Own = own })
+		_, err := tcpScrape(t, c, server.Addr, nil)
+		if !errors.Is(err, syscall.ECONNRESET) || !strings.Contains(err.Error(), "the connection broke after 0 bytes, before the server closed it") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

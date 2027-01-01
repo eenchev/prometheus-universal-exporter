@@ -477,7 +477,7 @@ func (s *imapSession) answer(tag string, failed func(error) (imapAnswer, error))
 	for {
 		line, err := s.line()
 		if err != nil {
-			return failed(err)
+			return failed(imapGoodbye(answer.untagged, err))
 		}
 		if rest, ok := strings.CutPrefix(line, "* "); ok {
 			if len(answer.untagged) >= imapMaxMailboxes*2 {
@@ -506,6 +506,21 @@ func (s *imapSession) answer(tag string, failed func(error) (imapAnswer, error))
 		}
 		return answer, nil
 	}
+}
+
+// imapGoodbye is err, the failure of reading an answer, with the reason the
+// server gave when it ended the session instead of answering: an untagged
+// BYE (RFC 3501, 7.1.5), as of a server shutting down or one with too many
+// sessions of the account.
+func imapGoodbye(untagged []string, err error) error {
+	if len(untagged) == 0 {
+		return err
+	}
+	status, text, _ := strings.Cut(untagged[len(untagged)-1], " ")
+	if !strings.EqualFold(status, "BYE") {
+		return err
+	}
+	return model.Errorf("%w; it said BYE %s", err, model.Bare(fetch.NetShown(text)))
 }
 
 // imapRefused is the failure of a command the session cannot go on without.

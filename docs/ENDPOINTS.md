@@ -140,7 +140,7 @@ web:
   ui:
     enabled: true                       # false: no pages and no debugging
     debug: off                          # off, edit, full or dangerous
-    debug_until: 2027-01-02T18:00:00Z   # debugging ends then by itself
+    debug_until: 2027-01-02T18:00:00Z   # a time to come: debugging ends then by itself
     status_refresh: off                 # off, or 30s to 24h
     show_gone: 1h                       # the allocator's diagram, 0 to 24h
 ```

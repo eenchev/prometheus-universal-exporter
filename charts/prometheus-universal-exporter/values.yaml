@@ -775,7 +775,7 @@ securityContext:
 # Labels and annotations of the pods only, over defaultLabels and
 # defaultAnnotations. podLabels may not set a label the chart sets itself;
 # podAnnotations may not replace checksum/config, which rolls the pods when
-# the configuration changes.
+# the configuration changes (but see server.configWatchInterval for web.ui).
 podLabels: {}
 podAnnotations: {}
 priorityClassName: ""

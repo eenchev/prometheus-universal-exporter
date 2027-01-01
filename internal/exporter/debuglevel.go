@@ -6,7 +6,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 )
 
-// Debugging collectors is one feature with two levels, web.ui.debug:
+// Debugging collectors is one feature with three levels, web.ui.debug:
 //
 //   - edit adds the playground to the Collectors page, where a collector (one
 //     written on the page, or one of the configuration in force by name) is

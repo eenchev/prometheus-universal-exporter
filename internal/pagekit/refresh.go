@@ -28,9 +28,9 @@ var RefreshChoices = []time.Duration{
 	time.Hour,
 }
 
-// RefreshOf reads an auto-refresh as a flag and ?refresh= take it, off or
-// a duration in whole seconds from MinRefresh to MaxRefresh, off being 0,
-// and says whether it is one.
+// RefreshOf reads an auto-refresh as web.ui.status_refresh and
+// ?refresh= take it, off or a duration in whole seconds from MinRefresh to
+// MaxRefresh, off being 0, and says whether it is one.
 func RefreshOf(value string) (time.Duration, bool) {
 	if value == "off" {
 		return 0, true

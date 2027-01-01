@@ -2397,7 +2397,8 @@ in the chart README.
   `allocator.staticTargets.data` and `allocator.probeJobs` (the static
   targets and the probe jobs), are mounted into the allocator only. A change
   to them rolls the allocator, and reaches the replicas as a new bundle
-  without a restart.
+  without a restart. A change of [`web.ui`](#status-page) alone rolls no
+  pod, unless `allocator.configWatchInterval` is `0`.
 - **Stopping replicas.** A pod that stops keeps serving for
   `server.shutdownDelay`, 45 seconds with the chart's defaults, and a
   `PodMonitor` reads the static targets, so that a rollout leaves no gap in a

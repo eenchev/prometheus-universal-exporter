@@ -292,7 +292,7 @@ configuration, `web.ui.debug`, sets how much is available:
 web:
   ui:
     debug: full
-    debug_until: 2027-01-02T18:00:00Z   # optional: debugging ends by itself
+    debug_until: 2027-01-02T18:00:00Z   # optional, a time to come: debugging ends then by itself
 ```
 
 | `web.ui.debug` | What is served |

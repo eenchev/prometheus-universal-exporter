@@ -1438,11 +1438,6 @@ rules, distinguish their series by a label (a static label with a different
 value in each is enough), or by reading a different `expression` or
 different `items`.
 
-Under `prometheus`, where a label reads a label of the series the rule
-passes on, the order of a rule's labels is compared too when one of them
-reads a label that the rule itself sets under another name, because the
-order then determines the value.
-
 The comparison is of what the rules write, not of what they mean. Two
 expressions that select the same thing in different words, such as `.v` and
 `(.v)`, or the `prometheus` expressions `'^up$'` and `'^(up)$'`, are two

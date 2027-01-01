@@ -1,9 +1,15 @@
+### What changed for you
+
+- The order of a `prometheus` rule's `labels` no longer matters. Each label
+  is read from the series as the target gave it; before, it could read a
+  label that one written above it in the same rule had just set. Trading two
+  labels (`src: dst` and `dst: src`) now works instead of losing one, and a
+  rule that relied on reading a label it had set itself must name the
+  target's label. Two rules that differ only in the order of such labels are
+  now refused at startup, as they make the same series.
+
 ### Fixed
 
-- A `prometheus` rule's label is always read from the series as the target
-  gave it. A label that another label of the same rule had already set was
-  read with the new value, so trading two labels (`src: dst` and `dst: src`)
-  lost one of them.
 - The metric lint's `missing-help` says to set the `derived` entry's
   description when that is where the metric comes from.
 - The Collectors page counts a run's table in rows, `3 of 12 rows`. It said

@@ -112,7 +112,7 @@ func checkRulesDiffer(x *model.Collector, sound []bool) []error {
 		key := texts{r.Name, r.Expression, r.Items, r.LabelsFrom, r.TimeFormat}
 		first := slices.IndexFunc(alike[key], func(earlier int) bool {
 			other := &x.Metrics[earlier]
-			return maps.Equal(r.ValueMap, other.ValueMap) && alikeInLabels(x, r, other)
+			return maps.Equal(r.ValueMap, other.ValueMap) && alikeInLabels(r, other)
 		})
 		if first < 0 {
 			alike[key] = append(alike[key], i)
@@ -224,7 +224,7 @@ func checkNoPatternRepeatsAName(x *model.Collector, distinct []int) []error {
 			if n.Name == "" || n.Expression != "" || m.Expression == "" || m.Name != "" && m.Name != n.Name || keepsToItsType(n, m) {
 				continue
 			}
-			if pattern, err := expr.CompileRegex(m.Expression); err != nil || !pattern.MatchString(n.Name) || !alikeInLabels(x, n, m) {
+			if pattern, err := expr.CompileRegex(m.Expression); err != nil || !pattern.MatchString(n.Name) || !alikeInLabels(n, m) {
 				continue
 			}
 			twice := ", so each makes every series of the metric, and a scrape that has a series twice fails, as a duplicate metric series"
@@ -291,8 +291,8 @@ func canFailOnASeries(r *model.MetricRule) []string {
 // alikeInLabels says whether two rules of a collector give a series the
 // same labels as far as the rules say: the same names, each with the same
 // value or the same expression (ruleLabels).
-func alikeInLabels(x *model.Collector, a, b *model.MetricRule) bool {
-	return slices.EqualFunc(ruleLabels(x, a), ruleLabels(x, b), func(a, b model.LabelRule) bool {
+func alikeInLabels(a, b *model.MetricRule) bool {
+	return slices.EqualFunc(ruleLabels(a), ruleLabels(b), func(a, b model.LabelRule) bool {
 		return a.Name == b.Name && a.Value == b.Value && a.Expression == b.Expression
 	})
 }
@@ -302,21 +302,9 @@ func alikeInLabels(x *model.Collector, a, b *model.MetricRule) bool {
 // rule writes it. So two rules whose labels are written in another order are
 // the same rule. Labels of one name keep their written order, and the last
 // of them is the one a series gets.
-//
-// A prometheus rule's label reads a label of the series the rule passes on,
-// and a label written before it may have set that. With labels a, read from
-// b, and b, a constant, a is the target's b when a is written first, and the
-// constant when b is. Where a label of such a rule reads one the rule sets
-// under another name, the order decides the series, and the labels are
-// compared in their written order.
-func ruleLabels(x *model.Collector, r *model.MetricRule) []model.LabelRule {
-	if x.Transform.Type == "prometheus" {
-		for _, label := range r.Labels {
-			if !label.Static() && label.Expression != label.Name && slices.ContainsFunc(r.Labels, func(other model.LabelRule) bool { return other.Name == label.Expression }) {
-				return r.Labels
-			}
-		}
-	}
+// That holds for a prometheus rule too, whose labels are read from the
+// series as the target gave it, whatever its other labels set.
+func ruleLabels(r *model.MetricRule) []model.LabelRule {
 	labels := slices.Clone(r.Labels)
 	slices.SortStableFunc(labels, func(a, b model.LabelRule) int { return strings.Compare(a.Name, b.Name) })
 	return labels

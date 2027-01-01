@@ -208,6 +208,11 @@ supported network API, and `requests` and `httpx` are unnecessary.
 never installed during a scrape, and the image has no pip to install them
 with.
 
+The image has no OpenSSL. `hashlib` and `hmac` work there with the hashes
+that Python itself brings, MD5, SHA-1, SHA-2, SHA-3 and BLAKE2, but
+`hashlib.pbkdf2_hmac`, `hashlib.scrypt` and OpenSSL's further hashes, such as
+RIPEMD-160, are missing.
+
 The worker runs the interpreter that `--python.path` names, `python3` by
 default, which in the image is Python 3.12 (the Dockerfile's
 `PYTHON_VERSION`). The sandbox depends on what the standard library imports,

@@ -108,11 +108,15 @@ RUN pip install --no-cache-dir \
 #     and their entries of dpkg's database, by which a scanner finds them;
 #   - what their installation made: the CA bundle, the users and the C.UTF-8
 #     locale;
-#   - Python, without the modules for a terminal, SQLite, dbm files and libuuid,
-#     whose libraries are left out. uuid works without its own.
+#   - Python, without the modules for a terminal, SQLite, dbm files, libuuid and
+#     OpenSSL, whose libraries are left out. uuid works without its own, and
+#     hashlib and hmac with the hashes built into Python. The exporter's TLS is
+#     Go's, and a script may not import ssl, so OpenSSL would only bring its
+#     vulnerabilities.
 RUN set -eu; \
-    packages="base-files ca-certificates libbz2-1.0 libc6 libcrypt1 libffi8 libgcc-s1 liblzma5 libssl3t64 libzstd1 netbase tzdata zlib1g"; \
+    packages="base-files ca-certificates libbz2-1.0 libc6 libcrypt1 libffi8 libgcc-s1 liblzma5 libzstd1 netbase tzdata zlib1g"; \
     rm -f /usr/local/lib/python3*/lib-dynload/_curses*.so /usr/local/lib/python3*/lib-dynload/_dbm.*.so \
+        /usr/local/lib/python3*/lib-dynload/_ssl.*.so /usr/local/lib/python3*/lib-dynload/_hashlib.*.so \
         /usr/local/lib/python3*/lib-dynload/_gdbm.*.so /usr/local/lib/python3*/lib-dynload/_sqlite3.*.so \
         /usr/local/lib/python3*/lib-dynload/_tkinter.*.so /usr/local/lib/python3*/lib-dynload/_uuid.*.so /usr/local/lib/python3*/lib-dynload/readline.*.so; \
     mkdir -p /rootfs/var/lib/dpkg; \
@@ -135,7 +139,7 @@ COPY --from=python /rootfs/ /
 # Every library a script may name loads, and so does each module of Python's
 # own that is written in C: one whose Debian library is left out above fails the
 # build here. There is no shell to run it with.
-RUN ["/usr/local/bin/python3", "-B", "-c", "import glob, importlib, sysconfig, uuid, zoneinfo, lxml.etree, lxml.html, yaml, dateutil.tz; [importlib.import_module(f.rsplit('/', 1)[1].split('.')[0]) for f in glob.glob(sysconfig.get_config_var('DESTSHARED') + '/*.so') if '_test' not in f and 'xx' not in f]; assert zoneinfo.ZoneInfo('Europe/Sofia') and dateutil.tz.gettz('Europe/Berlin')"]
+RUN ["/usr/local/bin/python3", "-B", "-c", "import glob, hashlib, hmac, importlib, sysconfig, uuid, zoneinfo, lxml.etree, lxml.html, yaml, dateutil.tz; [importlib.import_module(f.rsplit('/', 1)[1].split('.')[0]) for f in glob.glob(sysconfig.get_config_var('DESTSHARED') + '/*.so') if '_test' not in f and 'xx' not in f]; assert all(hmac.new(b'k', b'm', h).digest() and hashlib.new(h) for h in hashlib.algorithms_guaranteed if not h.startswith('shake')) and zoneinfo.ZoneInfo('Europe/Sofia') and dateutil.tz.gettz('Europe/Berlin')"]
 
 COPY --from=build /out/prometheus-universal-exporter /bin/prometheus-universal-exporter
 # The target allocator, run from the same image with its own entrypoint,

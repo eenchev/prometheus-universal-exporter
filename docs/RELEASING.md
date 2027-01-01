@@ -233,8 +233,10 @@ through `.github/actions/image-scan`, with one policy:
   fresh build, whose `apt-get upgrade` takes Debian's fixes, or a bump of what
   the Dockerfile pins, removes it.
 - Critical vulnerabilities without a fix, and every high one, fail nothing.
-  They are listed on the run's summary page, with the package, its version
-  and the fix state, and raise a warning on the run for review.
+  They are listed on the run's summary page and in its log, with the package,
+  its version and the fix state, and raise a warning on the run for review.
+  The entries of `gcc-14` are about its C++ library, `libstdc++`, which is not
+  in the image: only `libgcc-s1` is, built from the same source.
 
 The scan runs in three places:
 

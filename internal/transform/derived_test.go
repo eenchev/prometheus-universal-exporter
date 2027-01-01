@@ -339,7 +339,7 @@ func TestCheckDerivedRefusesWhatCannotBeComputed(t *testing.T) {
 		"a rule's name":   {[]model.DerivedRule{{Name: "hits_total", Sum: []string{"hits_total", "misses_total"}}}, `has the name of a rule of the collector`},
 		"a bucket":        {[]model.DerivedRule{{Name: "latency_bucket", Sum: []string{"hits_total", "misses_total"}}}, `clashes with the histogram "latency"`},
 		"twice":           {[]model.DerivedRule{{Name: "x", Sum: []string{"hits_total", "misses_total"}}, {Name: "x", Ratio: []string{"hits_total", "misses_total"}}}, `derived "x" is the name of derived entry 1 too`},
-		"histogram type":  {[]model.DerivedRule{{Name: "x", Type: model.HistogramMetricType, Sum: []string{"hits_total", "misses_total"}}}, `has type "histogram"; a derived series is one number`},
+		"histogram type":  {[]model.DerivedRule{{Name: "x", Type: model.HistogramMetricType, Sum: []string{"hits_total", "misses_total"}}}, `has type "histogram", which only a sum with by of one histogram has`},
 		"no operation":    {[]model.DerivedRule{{Name: "x"}}, `has no operation; set one of sum, difference and ratio`},
 		"two operations":  {[]model.DerivedRule{{Name: "x", Sum: []string{"hits_total", "misses_total"}, Ratio: []string{"hits_total", "misses_total"}}}, `sets sum and ratio; an entry computes one of them`},
 		"sum of one":      {[]model.DerivedRule{{Name: "x", Sum: []string{"hits_total"}}}, `sum reads 1 families; list two or more`},
@@ -351,7 +351,13 @@ func TestCheckDerivedRefusesWhatCannotBeComputed(t *testing.T) {
 		"unknown operand": {[]model.DerivedRule{{Name: "x", Sum: []string{"hits_total", "nothing"}}}, `sum reads "nothing", which is neither a rule of the collector nor an earlier derived entry`},
 		"later operand":   {[]model.DerivedRule{{Name: "x", Sum: []string{"hits_total", "y"}}, {Name: "y", Sum: []string{"hits_total", "misses_total"}}}, `sum reads "y", the derived entry 2, which comes after it`},
 		"itself":          {[]model.DerivedRule{{Name: "x", Sum: []string{"hits_total", "x"}}}, `sum reads itself`},
-		"a histogram":     {[]model.DerivedRule{{Name: "x", Sum: []string{"hits_total", "latency"}}}, `sum reads "latency", a histogram, which has no one value`},
+		"a histogram":     {[]model.DerivedRule{{Name: "x", Sum: []string{"hits_total", "latency"}}}, `sum reads "latency", a histogram, which has no one value to compute with; read "latency_sum" or "latency_count"`},
+		"buckets":         {[]model.DerivedRule{{Name: "x", Sum: []string{"latency_bucket"}, By: by()}}, `reads "latency_bucket", the buckets of the histogram "latency"`},
+		"gauge of one":    {[]model.DerivedRule{{Name: "x", Type: model.GaugeMetricType, Sum: []string{"latency"}, By: by()}}, `so its sum is a histogram and not a gauge; take type out`},
+		"not a histogram": {[]model.DerivedRule{{Name: "x", Type: model.HistogramMetricType, Sum: []string{"hits_total"}, By: by()}}, `reads "hits_total", whose series are numbers, so its sum is not a histogram`},
+		"by le":           {[]model.DerivedRule{{Name: "x", Sum: []string{"latency"}, By: by("le")}}, `by lists le, the label of the buckets`},
+		"later histogram": {[]model.DerivedRule{{Name: "x", Ratio: []string{"y_sum", "y_count"}}, {Name: "y", Sum: []string{"latency"}, By: by()}}, `reads "y_sum", a series of the histogram "y", the derived entry 2, which comes after it`},
+		"histogram's sum": {[]model.DerivedRule{{Name: "y", Sum: []string{"latency"}, By: by()}, {Name: "y_sum", Sum: []string{"hits_total", "misses_total"}}}, `derived "y_sum" clashes with derived "y"`},
 		"hidden unread":   {[]model.DerivedRule{{Name: "x", Hidden: true, Sum: []string{"hits_total", "misses_total"}}}, `derived "x" is hidden, and no later entry reads it`},
 	} {
 		err := CheckDerived(base(tc.derived...))

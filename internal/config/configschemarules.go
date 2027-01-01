@@ -281,15 +281,15 @@ func collectorKeySchemaRules() map[string]map[string]any {
 		"collectors[].derived":                                {"description": "Series computed from the collector's own series once its transform made them, in order, so an entry may read an earlier one: a sum, a difference or a ratio, such as a hit ratio of hits and misses. See docs/METRICS.md#derived-series."},
 		"collectors[].derived[]":                              derivedSchemaRule(),
 		"collectors[].derived[].name":                         {"type": "string", "not": onlyBlanks(), "description": "The derived metric's name, before metrics_prefix, which no rule of the collector and no other entry has. Letters, digits, _ and :, not starting with a digit, unless the collector's name_escaping is underscores or values or its metric_name_validation_scheme utf8."},
-		"collectors[].derived[].type":                         {"enum": optionalEnum(model.DerivedMetricTypes), "description": "gauge, the default, counter or untyped: a derived series is one number."},
+		"collectors[].derived[].type":                         {"enum": optionalEnum(model.DerivedMetricTypes), "description": "gauge, the default, counter or untyped, for series of one number each. A sum with by of a histogram is a histogram, whether type is left out or says so."},
 		"collectors[].derived[].description":                  {"description": "The help text of the derived metric."},
-		"collectors[].derived[].sum":                          {"minItems": 1, "description": "Adds up the series of the families listed, two or more, matched by their label sets; with by, the series of the one family listed. Each a rule's name, as written, or an earlier entry's."},
+		"collectors[].derived[].sum":                          {"minItems": 1, "description": "Adds up the series of the families listed, two or more, matched by their label sets; with by, the series of the one family listed. Each a rule's name, as written, or an earlier entry's; of a histogram or a summary x, x_sum or x_count."},
 		"collectors[].derived[].sum[]":                        derivedOperandRule(),
-		"collectors[].derived[].difference":                   {"minItems": 2, "maxItems": 2, "description": "[a, b]: a - b, of the series of a and b matched by their label sets. Each a rule's name, as written, or an earlier entry's."},
+		"collectors[].derived[].difference":                   {"minItems": 2, "maxItems": 2, "description": "[a, b]: a - b, of the series of a and b matched by their label sets. Each a rule's name, as written, or an earlier entry's; of a histogram or a summary x, x_sum or x_count."},
 		"collectors[].derived[].difference[]":                 derivedOperandRule(),
-		"collectors[].derived[].ratio":                        {"minItems": 2, "maxItems": 2, "description": "[a, b]: a / b, of the series of a and b matched by their label sets. A ratio over 0 makes no series. Each a rule's name, as written, or an earlier entry's."},
+		"collectors[].derived[].ratio":                        {"minItems": 2, "maxItems": 2, "description": "[a, b]: a / b, of the series of a and b matched by their label sets. A ratio over 0 makes no series. Each a rule's name, as written, or an earlier entry's; of a histogram or a summary x, x_sum or x_count."},
 		"collectors[].derived[].ratio[]":                      derivedOperandRule(),
-		"collectors[].derived[].by":                           {"uniqueItems": true, "description": "With a sum of one family: adds up its series into one for each set of values of these labels, as the rules name them, the others dropped; [] makes one series of them all."},
+		"collectors[].derived[].by":                           {"uniqueItems": true, "description": "With a sum of one family: adds up its series into one for each set of values of these labels, as the rules name them, the others dropped; [] makes one series of them all. A histogram is added up into one histogram for each, bucket by bucket."},
 		"collectors[].derived[].by[]":                         {"type": "string", "minLength": 1, "not": onlyBlanks()},
 		"collectors[].derived[].hidden":                       {"description": "Computes the entry for later entries to read, without exporting it. Defaults to false."},
 		"collectors[].metrics[].histogram": {
@@ -892,7 +892,7 @@ func chainCollectorRules() []any {
 // derivedSchemaRule is the rule of a derived entry, as the exporter checks it
 // (transform.CheckDerived): a name that is not "", and exactly one of sum,
 // difference and ratio. by is allowed only beside sum, which then reads one
-// family; without by, a sum reads two or more.
+// family; without by, a sum reads two or more, and no entry is a histogram.
 func derivedSchemaRule() map[string]any {
 	required := func(key string) map[string]any { return map[string]any{"required": []string{key}} }
 	return map[string]any{
@@ -901,7 +901,10 @@ func derivedSchemaRule() map[string]any {
 		"oneOf":    []any{required("sum"), required("difference"), required("ratio")},
 		"if":       required("by"),
 		"then":     map[string]any{"required": []string{"sum"}, "properties": map[string]any{"sum": map[string]any{"maxItems": 1}}},
-		"else":     map[string]any{"properties": map[string]any{"sum": map[string]any{"minItems": 2}}},
+		"else": map[string]any{"properties": map[string]any{
+			"sum":  map[string]any{"minItems": 2},
+			"type": map[string]any{"not": map[string]any{"const": string(model.HistogramMetricType)}},
+		}},
 	}
 }
 

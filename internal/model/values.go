@@ -9,8 +9,9 @@ import "strings"
 var (
 	// MetricTypes are the types a metric rule and a series may have.
 	MetricTypes = []string{string(GaugeMetricType), string(CounterMetricType), string(HistogramMetricType), string(SummaryMetricType), string(UntypedMetricType)}
-	// DerivedMetricTypes are the types of a derived series, one number.
-	DerivedMetricTypes = []string{string(GaugeMetricType), string(CounterMetricType), string(UntypedMetricType)}
+	// DerivedMetricTypes are the types of a derived family: one number a
+	// series, or a histogram added up by labels.
+	DerivedMetricTypes = []string{string(GaugeMetricType), string(CounterMetricType), string(UntypedMetricType), string(HistogramMetricType)}
 	// ErrorModes are a metric rule's error_mode, and ErrorPolicies the
 	// values of error_handling, the same words.
 	ErrorModes    = []string{ErrorModeFail, ErrorModeLog, ErrorModeIgnore}

@@ -116,7 +116,7 @@ func TestChartRendersItsOptions(t *testing.T) {
 	}{
 		"defaults": {
 			want:  []string{"replicas: 1\n", "runAsUser: 65532", `"--runtime.memory-limit-ratio=0.8"`, "timeoutSeconds: 3", "failureThreshold: 5", "failureThreshold: 3", `"--probe.max-concurrent=64"`, `"--python.max-workers=24"`},
-			avoid: []string{"kind: HorizontalPodAutoscaler", "kind: PodDisruptionBudget", "GOMEMLIMIT", "terminationGracePeriodSeconds", "sessionAffinity", "--web.debug", "--web.gzip-level", "--web.status-refresh", "kind: ServiceMonitor", "kind: NetworkPolicy"},
+			avoid: []string{"kind: HorizontalPodAutoscaler", "kind: PodDisruptionBudget", "GOMEMLIMIT", "terminationGracePeriodSeconds", "sessionAffinity", "--web.gzip-level", "kind: ServiceMonitor", "kind: NetworkPolicy"},
 		},
 		"limits": {
 			args: []string{"--set", "server.probeMaxConcurrent=32", "--set", "server.pythonMaxWorkers=8", "--set", "goMemLimit.ratio=0.6"},
@@ -208,23 +208,6 @@ func TestChartRendersItsOptions(t *testing.T) {
 			args: []string{"--set", "serviceAccount.create=false", "--set", "serviceAccount.name=default"},
 			want: []string{"serviceAccountName: \"default\"\n      automountServiceAccountToken: false"},
 		},
-		"debugging at edit": {
-			args:  []string{"--set", "server.debug=edit"},
-			want:  []string{"- \"--web.debug=edit\"\n"},
-			avoid: []string{"--web.debug=full"},
-		},
-		"debugging at full": {
-			args: []string{"--set", "server.debug=full"},
-			want: []string{"- \"--web.debug=full\"\n"},
-		},
-		"debugging off": {
-			args:  []string{"--set", "server.debug=off"},
-			avoid: []string{"--web.debug"},
-		},
-		"dangerous debugging": {
-			args: []string{"--set", "server.debug=dangerous"},
-			want: []string{"- \"--web.debug=dangerous\"\n"},
-		},
 		"answers uncompressed": {
 			args: []string{"--set", "server.gzipLevel=0"},
 			want: []string{"- \"--web.gzip-level=0\"\n"},
@@ -236,18 +219,6 @@ func TestChartRendersItsOptions(t *testing.T) {
 		"a gzip level as a string": {
 			args: []string{"--set-string", "server.gzipLevel=6"},
 			want: []string{"- \"--web.gzip-level=6\"\n"},
-		},
-		"the status page refreshing every 30s": {
-			args: []string{"--set", "server.statusRefresh=30s"},
-			want: []string{"- \"--web.status-refresh=30s\"\n"},
-		},
-		"the status page refreshing at the bounds": {
-			args: []string{"--set", "server.statusRefresh=24h"},
-			want: []string{"- \"--web.status-refresh=24h\"\n"},
-		},
-		"the status page not refreshing": {
-			args: []string{"--set", "server.statusRefresh=off"},
-			want: []string{"- \"--web.status-refresh=off\"\n"},
 		},
 		"allowed hosts": {
 			args: []string{"--set", "server.allowedHosts={pue.corp.example,*.lab.example}"},
@@ -397,20 +368,13 @@ func TestChartRefusesInvalidOptions(t *testing.T) {
 		"a monitor without a collector":                    {[]string{"--set-json", `monitors=[{"name":"apps","enabled":true,"type":"service"}]`}, "names no collector"},
 		"a monitor of an unknown collector":                {[]string{"--set-json", `monitors=[{"name":"apps","enabled":true,"type":"service","collector":"nope"}]`}, `names collector "nope", which config.data does not define`},
 		"the self monitor without the Service":             {[]string{"--set", "service.enabled=false", "--api-versions", "monitoring.coreos.com/v1/ServiceMonitor"}, "selfMetrics.type service"},
-		"debugging as an extra":                            {[]string{"--set", "extraArgs[0]=--web.debug=full"}, "server.debug"},
-		"a debug level that is none":                       {[]string{"--set", "server.debug=on"}, "server.debug"},
+		"the debug level, which is the configuration's":    {[]string{"--set", "server.debug=full"}, "debug"},
+		"the status refresh, which is the configuration's": {[]string{"--set", "server.statusRefresh=30s"}, "statusRefresh"},
 		"a gzip level above 9":                             {[]string{"--set", "server.gzipLevel=10"}, "server.gzipLevel"},
 		"a negative gzip level":                            {[]string{"--set", "server.gzipLevel=-1"}, "server.gzipLevel"},
 		"a fractional gzip level":                          {[]string{"--set", "server.gzipLevel=1.5"}, "server.gzipLevel"},
 		"a gzip level that is a word":                      {[]string{"--set", "server.gzipLevel=fast"}, "server.gzipLevel"},
 		"the gzip level as an extra":                       {[]string{"--set", "extraArgs[0]=--web.gzip-level=9"}, "server.gzipLevel"},
-		"a status refresh below 30s":                       {[]string{"--set", "server.statusRefresh=5s"}, "server.statusRefresh"},
-		"a status refresh of nothing":                      {[]string{"--set", "server.statusRefresh=0s"}, "server.statusRefresh"},
-		"a status refresh above a day":                     {[]string{"--set", "server.statusRefresh=25h"}, "server.statusRefresh"},
-		"a fractional status refresh":                      {[]string{"--set", "server.statusRefresh=7.5s"}, "server.statusRefresh"},
-		"a status refresh that is a word":                  {[]string{"--set", "server.statusRefresh=never"}, "server.statusRefresh"},
-		"a status refresh without a unit":                  {[]string{"--set-string", "server.statusRefresh=30"}, "server.statusRefresh"},
-		"the status refresh as an extra":                   {[]string{"--set", "extraArgs[0]=--web.status-refresh=30s"}, "server.statusRefresh"},
 		"an allowed host that is a URL":                    {[]string{"--set", "server.allowedHosts={http://pue.example}"}, "allowedHosts"},
 		"allowed hosts as an extra":                        {[]string{"--set", "extraArgs[0]=--web.allowed-hosts=pue.example"}, "server.allowedHosts"},
 		"a pod label the chart sets":                       {[]string{"--set", "podLabels.app\\.kubernetes\\.io/name=x"}, "podLabels sets app.kubernetes.io/name"},
@@ -510,53 +474,20 @@ func TestChartHoldsTheGzipLevelWithTheSchemaSkipped(t *testing.T) {
 	}
 }
 
-// The template holds server.statusRefresh to off or 30s to 24h as the
-// exporter's flag does, beyond the schema's pattern, which cannot count, so
-// neither a render nor one that skips the schema can start an exporter that
-// refuses its flag; the bounds themselves render.
-func TestChartHoldsTheStatusRefreshToTheExportersBounds(t *testing.T) {
-	tier.Slow(t)
-	helm := requireHelm(t)
-	requireSchemaSkipping(t, helm)
-	for _, value := range []string{"4s", "5s", "29s", "0s", "0m0s", "24h1s", "25h", "1.5s", "500ms", "30", "never", "OFF"} {
-		for _, skip := range []bool{false, true} {
-			args := []string{"--set-string", "server.statusRefresh=" + value}
-			if skip {
-				args = append([]string{"--skip-schema-validation"}, args...)
-			}
-			out, ok := helmTemplate(t, helm, chartDir, args...)
-			if ok || !namesInHelmError(out, "server.statusRefresh") {
-				t.Errorf("%s (schema skipped %v): ok=%v, want an error naming server.statusRefresh:\n%s", value, skip, ok, out)
-			}
-			if skip && !strings.Contains(out, fmt.Sprintf("server.statusRefresh %q must be off or whole hours, minutes and seconds from 30s to 24h", value)) {
-				t.Errorf("%s: the template's own refusal is not the one given:\n%s", value, out)
-			}
-		}
-	}
-	for _, value := range []string{"off", "30s", "1m30s", "1h", "24h"} {
-		out, ok := helmTemplate(t, helm, chartDir, "--skip-schema-validation", "--set-string", "server.statusRefresh="+value)
-		if want := "- \"--web.status-refresh=" + value + "\"\n"; !ok || !strings.Contains(out, want) {
-			t.Errorf("%s: ok=%v, want %q rendered:\n%s", value, ok, want, out)
-		}
-	}
-}
-
 // What the README and the values' comments write bare works as a values file
-// writes it: off, which YAML reads as false, and 0, which it reads as a
-// number. The other boolean and any other number are refused, naming the
-// value, with the schema checked and with it skipped.
-func TestChartTakesOffAndZeroUnquoted(t *testing.T) {
+// writes it: 0, which YAML reads as a number. Any other number is refused,
+// naming the value, with the schema checked and with it skipped.
+func TestChartTakesZeroUnquoted(t *testing.T) {
 	helm := requireHelm(t)
 	requireSchemaSkipping(t, helm)
 	for _, tc := range []struct {
 		values string
 		want   []string
-		avoid  string
 	}{
-		{"server: {debug: off, statusRefresh: off, configWatchInterval: 0, probeTimeoutOffset: 0, probeDefaultTimeout: 0}",
-			[]string{"--web.status-refresh=off", "--config.watch-interval=0", "--probe.timeout-offset=0", "--probe.default-timeout=0"}, "--web.debug"},
-		{"allocator: {enabled: true, settle: 0, configWatchInterval: 0, showGone: 0}",
-			[]string{"--members.settle=0", "--config.watch-interval=0", "--web.show-gone=0"}, ""},
+		{"server: {configWatchInterval: 0, probeTimeoutOffset: 0, probeDefaultTimeout: 0}",
+			[]string{"--config.watch-interval=0", "--probe.timeout-offset=0", "--probe.default-timeout=0"}},
+		{"allocator: {enabled: true, settle: 0, configWatchInterval: 0}",
+			[]string{"--members.settle=0", "--config.watch-interval=0"}},
 	} {
 		out, ok := helmTemplate(t, helm, chartDir, "-f", testutil.WriteFile(t, "values.yaml", tc.values+"\n"))
 		if !ok {
@@ -567,13 +498,10 @@ func TestChartTakesOffAndZeroUnquoted(t *testing.T) {
 				t.Errorf("%s: %s is not rendered:\n%s", tc.values, want, out)
 			}
 		}
-		if tc.avoid != "" && strings.Contains(out, tc.avoid) {
-			t.Errorf("%s: %s is rendered", tc.values, tc.avoid)
-		}
 	}
 	for value, setting := range map[string]string{
-		"server.debug": "true", "server.statusRefresh": "true", "server.configWatchInterval": "30", "server.probeTimeoutOffset": "5",
-		"server.probeDefaultTimeout": "30", "allocator.settle": "30", "allocator.configWatchInterval": "30", "allocator.showGone": "30",
+		"server.configWatchInterval": "30", "server.probeTimeoutOffset": "5",
+		"server.probeDefaultTimeout": "30", "allocator.settle": "30", "allocator.configWatchInterval": "30",
 	} {
 		for _, skip := range [][]string{nil, {"--skip-schema-validation"}} {
 			out, ok := helmTemplate(t, helm, chartDir, append(skip, "--set", "allocator.enabled=true", "--set", value+"="+setting)...)
@@ -1319,24 +1247,32 @@ func TestChartRefusesAStaticTargetsMonitorTimeoutOverItsInterval(t *testing.T) {
 	}
 }
 
-// The notes warn while server.debug is dangerous, and not otherwise.
+// The notes warn while web.ui.debug of the configuration is dangerous, and
+// not otherwise, whatever config.yaml holds.
 func TestChartNotesWarnAboutDangerousDebugging(t *testing.T) {
 	helm := requireHelm(t)
 	dir := chartWithNotesAsAManifest(t)
 	for name, tc := range map[string]struct {
-		args   []string
+		config string
 		warned bool
 	}{
-		"dangerous":     {[]string{"--set", "server.debug=dangerous"}, true},
-		"at full alone": {[]string{"--set", "server.debug=full"}, false},
-		"the default":   {nil, false},
+		"dangerous":              {"web: {ui: {debug: dangerous}}\ncollectors: []\n", true},
+		"at full alone":          {"web: {ui: {debug: full}}\ncollectors: []\n", false},
+		"no level":               {"web: {ui: {enabled: false}}\ncollectors: []\n", false},
+		"a web that is no block": {"web: dangerous\n", false},
+		"no YAML":                {"web: [\n", false},
+		"the default":            {"", false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			out, ok := helmTemplate(t, helm, dir, append([]string{"--show-only", "templates/notes.yaml"}, tc.args...)...)
+			args := []string{"--show-only", "templates/notes.yaml"}
+			if tc.config != "" {
+				args = append(args, setFiles(t, "config.data.", map[string]string{"config.yaml": tc.config})...)
+			}
+			out, ok := helmTemplate(t, helm, dir, args...)
 			if !ok {
 				t.Fatalf("rendering failed:\n%s", out)
 			}
-			if warned := strings.Contains(out, "WARNING: server.debug is dangerous.") && strings.Contains(out, "never leave it so in a shared deployment"); warned != tc.warned {
+			if warned := strings.Contains(out, "WARNING: web.ui.debug of the configuration is dangerous.") && strings.Contains(out, "never leave it so in a shared"); warned != tc.warned {
 				t.Errorf("warned %v, want %v:\n%s", warned, tc.warned, out)
 			}
 		})

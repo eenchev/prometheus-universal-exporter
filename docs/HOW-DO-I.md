@@ -104,6 +104,7 @@ that covers it, usually with an example to copy. New here? Start with
 | Deploy on Kubernetes | [Install with Helm](../README.md#install-with-helm), the [chart README](../charts/prometheus-universal-exporter/README.md) and [Prometheus Operator](PROMETHEUS-OPERATOR.md) |
 | Spread targets over several replicas | [Target allocator](ALLOCATOR.md) |
 | Change the configuration without a restart | [Watching the configuration](RUNNING.md#watching-the-configuration) and [Reloading on demand](RUNNING.md#reloading-on-demand) |
+| Switch the web pages or the debug tools on for a while in production | [Switching the pages on and off](ENDPOINTS.md#switching-the-pages-on-and-off) |
 | Check a configuration in CI before deploying it | [Dry run](DEBUGGING.md#dry-run) |
 | Get editor completion and checks for the configuration | [Editor support](CONFIGURATION.md#editor-support) |
 | Split the configuration over several files | [Collector files](CONFIGURATION-FILES.md#collector-files) |

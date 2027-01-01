@@ -502,7 +502,7 @@ type allows always keeps the type.
 
 ## Seeing what is exported
 
-With `--web.debug`, the Collectors page's *OTLP* tab shows what the next export
+With `web.ui.debug`, the Collectors page's *OTLP* tab shows what the next export
 would send of a run's series:
 
 - the resource, the scope, and each data point with what was made of it;
@@ -1320,7 +1320,7 @@ no rule would keep it:
 
 `max_per_second` is not applied, because what it would leave depends on the
 traces exported before; the line says that a kept trace may still be dropped
-by it. The run itself is never exported. At `--web.debug=full`, *Test the
+by it. The run itself is never exported. At `web.ui.debug: full`, *Test the
 traces endpoint* sends `{"resourceSpans":[]}` to the traces endpoint, once,
 as *Test the metrics endpoint* does.
 

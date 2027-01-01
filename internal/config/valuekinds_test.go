@@ -230,7 +230,7 @@ func TestTheKeysHeldToTextAloneAreTheSchemas(t *testing.T) {
 		file reflect.Type
 		want []string
 	}{
-		"the configuration": {reflect.TypeFor[model.Config](), append([]string{"collector_files[]", "rate_limits[].name", "rate_limits[].share", "secret_stores[].auth.method", "secret_stores[].name", "secret_stores[].type"}, ofCollectors...)},
+		"the configuration": {reflect.TypeFor[model.Config](), append([]string{"collector_files[]", "rate_limits[].name", "rate_limits[].share", "secret_stores[].auth.method", "secret_stores[].name", "secret_stores[].type", "web.ui.debug", "web.ui.debug_until", "web.ui.status_refresh"}, ofCollectors...)},
 		"a collector file":  {reflect.TypeFor[collectorFile](), ofCollectors},
 		"one collector":     {reflect.TypeFor[model.Collector](), slices.Clone(collector)},
 		"the static target file": {reflect.TypeFor[model.StaticTargetFile](), []string{"targets[].name", "targets[].request.accept_codes[]", "targets[].request.connections.keepalive.check", "targets[].request.ip_family",

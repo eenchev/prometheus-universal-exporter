@@ -230,8 +230,6 @@ type options struct {
 	selfMetricsPath        string
 	staticTargetsPath      string
 	enableLifecycle        bool
-	debugLevel             string
-	statusRefresh          string
 	allowedHostsList       string
 	gzipLevel              int
 	shutdownDelay          time.Duration
@@ -261,8 +259,6 @@ type options struct {
 	// What the flags above are read into.
 	selfMetricsEndpoint   string
 	staticTargetsEndpoint string
-	debug                 exporter.DebugLevel
-	refresh               time.Duration
 	allowedHosts          *webguard.Hosts
 	alloc                 *allocatorMode
 }
@@ -279,9 +275,7 @@ func commandLine(o *options) *flag.FlagSet {
 	flags.StringVar(&o.selfMetricsPath, "web.self-metrics-path", exporter.DefaultSelfMetricsPath, "Path of the exporter's own metrics, such as /metrics; it is served there and nowhere else")
 	flags.StringVar(&o.staticTargetsPath, "web.static-targets-path", exporter.DefaultStaticTargetsPath, "Path the static targets' latest results are served at, for Prometheus to scrape")
 	flags.BoolVar(&o.enableLifecycle, "web.enable-lifecycle", false, "Enable /-/reload, which on POST or PUT reloads the configuration and static target files and reports whether they were accepted. SIGHUP reloads either way")
-	flags.StringVar(&o.debugLevel, "web.debug", "off", "Debugging collectors: off, where the Collectors page only probes; edit, which adds tools to that page, where a collector written there or a configured one is run on a pasted response and each stage of its trip shown, nothing fetched; full, which adds fetching a target or a static target's scrape on that page, /probe?...&debug=true and /static-targets?debug=<name>, all of which show what the target answered; or dangerous, which adds that the page's playground, a collector written on the page, may run Python, name the server's files (any *_file or *_files key, and login) and probe a target with its own request. With dangerous, whoever can open the page can run code and read files as the exporter's user; for a debugging session on one's own machine, never a shared deployment")
 	flags.StringVar(&o.allowedHostsList, "web.allowed-hosts", "", "Host names, comma-separated, or globs such as *.example.com, by which a browser may reach the exporter while it has no Basic Auth (web.basic_auth), besides IP addresses, localhost, names of one label and names under svc, local, internal, lan, home, home.arpa, intranet, corp and private. Any other name is refused with 403 without Basic Auth, since a page of another site could point it at the exporter (DNS rebinding)")
-	flags.StringVar(&o.statusRefresh, "web.status-refresh", "off", "The status page's auto-refresh when its URL gives none with ?refresh=: off, or a duration in whole seconds from 30s to 24h, such as 30s or 5m. The page offers off and 30s to 1h, and keeps the interval chosen in its URL")
 	flags.IntVar(&o.gzipLevel, "web.gzip-level", exporter.DefaultGzipLevel, "The gzip level of the answers of /probe, the self-metrics, the static targets and the pages to a client that accepts gzip, as Prometheus does: 1, the fastest, to 9, the smallest; or 0 to answer uncompressed whatever the client accepts")
 	flags.DurationVar(&o.shutdownDelay, "web.shutdown-delay", 0, "How long a SIGTERM or SIGINT keeps serving, with /ready answering 503, before the graceful shutdown begins, so a load balancer or Kubernetes stops sending probes first. 0, the default, begins at once")
 	flags.DurationVar(&o.shutdownTimeout, "web.shutdown-timeout", exporter.DefaultShutdownTimeout, "How long a SIGTERM or SIGINT waits for the probes in progress to finish before closing their connections. Keep it at least as long as Prometheus's scrape timeout")
@@ -391,12 +385,6 @@ func (o *options) checkFlags(flags *flag.FlagSet) error {
 	if o.staticTargetsEndpoint, err = exporter.StaticTargetsPath(o.staticTargetsPath, o.selfMetricsEndpoint); err != nil {
 		return err
 	}
-	if o.debug, err = exporter.ParseDebugLevel(o.debugLevel); err != nil {
-		return err
-	}
-	if o.refresh, err = exporter.ParseStatusRefresh(o.statusRefresh); err != nil {
-		return err
-	}
 	if o.allowedHosts, err = webguard.ParseHosts(o.allowedHostsList); err != nil {
 		return err
 	}
@@ -503,16 +491,11 @@ func newServer(o *options, manager *config.Manager, logger *slog.Logger, otlpLog
 	server.SetMaxProbeTimeout(o.maxProbeTimeout)
 	server.SetMaxConcurrent(o.maxConcurrent)
 	server.SetLifecycle(o.enableLifecycle)
-	server.SetDebug(o.debug)
-	if o.debug == exporter.DebugDangerous {
-		logger.Warn(exporter.DebugDangerousWarning)
-	}
 	// In allocator mode there may be no configuration yet: the first bundle
 	// says whether /probe asks for a credential (unboundedProbesCheck).
 	if !manager.Awaiting() {
 		warnOfUnboundedProbes(o.maxConcurrent, manager, logger)
 	}
-	server.SetStatusRefresh(o.refresh)
 	server.SetAllowedHosts(o.allowedHosts)
 	server.SetGzipLevel(o.gzipLevel)
 	if o.alloc != nil {

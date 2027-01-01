@@ -1,9 +1,6 @@
 package exporter
 
 import (
-	"fmt"
-	"time"
-
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
 )
 
@@ -14,32 +11,16 @@ import (
 // same-origin, so the exporter's Basic Auth and its cross-site refusal pass
 // it as they pass the page. The chosen interval is kept in the URL
 // (?refresh=30s), so a bookmark or a shared link keeps it. Without it the
-// page uses --web.status-refresh, off by default.
-
-// ParseStatusRefresh reads --web.status-refresh: off, or a duration in
-// whole seconds from 30s to 24h (pagekit.RefreshOf). off is 0. Anything else
-// is a command-line error. Otherwise a page that refreshed every few
-// milliseconds, or never though asked to, would be noticed only by whoever
-// opened it.
-func ParseStatusRefresh(value string) (time.Duration, error) {
-	if d, ok := pagekit.RefreshOf(value); ok {
-		return d, nil
-	}
-	return 0, fmt.Errorf("--web.status-refresh %q must be off or a duration in whole seconds from 30s to 24h, such as 30s or 5m", value)
-}
-
-// SetStatusRefresh sets the status page's auto-refresh when its URL does not
-// say, --web.status-refresh; 0 is off.
-func (s *Server) SetStatusRefresh(d time.Duration) {
-	s.statusRefresh = d
-}
+// page uses web.ui.status_refresh, off by default.
 
 // statusRefreshControl is the page's refresh controls (pagekit).
 type statusRefreshControl = pagekit.RefreshControl
 
 // statusRefreshControlFor is the controls of a page asked for with query,
 // the value of ?refresh=: one that is no auto-refresh is ignored, as a
-// mistyped link still shows the page, and the flag's applies.
+// mistyped link still shows the page, and the configuration's applies.
 func (s *Server) statusRefreshControlFor(query string) statusRefreshControl {
-	return pagekit.NewRefreshControl(s.statusRefresh, query)
+	// Checked when the configuration loaded; left out, it is 0, off.
+	interval, _ := pagekit.RefreshOf(s.ui().StatusRefresh)
+	return pagekit.NewRefreshControl(interval, query)
 }

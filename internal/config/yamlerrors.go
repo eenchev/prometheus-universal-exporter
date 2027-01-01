@@ -40,6 +40,7 @@ var yamlPlaces = map[string]string{
 	"SelfMetricGroups":           "web.self_metrics.groups",
 	"SelfMetricIntegrations":     "web.self_metrics.groups.integrations",
 	"ExporterBasicAuth":          "web.basic_auth",
+	"UIConfig":                   "web.ui",
 	"Collector":                  "a collector",
 	"CollectorDefaults":          "defaults",
 	"DefaultsRequest":            "defaults.request",

@@ -126,7 +126,7 @@ An error over the 2,000 bytes to which every failure is cut is cut after the
 withheld parts have been removed, so nothing withheld reaches the answer
 through the cut. A rule under `error_mode: fail` is answered with its JSON
 object, with the same text in `error`. The log, a
-[debug probe](DEBUGGING.md#debug-probes)'s report and, with `--web.debug=full`, the
+[debug probe](DEBUGGING.md#debug-probes)'s report and, with `web.ui.debug: full`, the
 [status page](ENDPOINTS.md#status-page) show each error in full. The
 self-metrics count failures by stage.
 

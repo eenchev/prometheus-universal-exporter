@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eenchev/prometheus-universal-exporter/internal/model"
 	"github.com/eenchev/prometheus-universal-exporter/internal/pagekit"
 )
 
@@ -133,7 +134,7 @@ func TestTheLongestLineTextFitsItsGap(t *testing.T) {
 	for _, stopped := range []bool{true, false} {
 		for peer, gap := range map[bool]int{true: topologyPeerGap, false: topologyMemberGap} {
 			now := time.Now()
-			text, _, _ := goneEdgeText(goneInstance{Stopped: stopped, Heard: now.Add(-MaxShowGone + time.Second)}, peer, now)
+			text, _, _ := goneEdgeText(goneInstance{Stopped: stopped, Heard: now.Add(-model.MaxShowGone + time.Second)}, peer, now)
 			if width := 13 * len([]rune(text)) / 2; width > gap-2*topologyLabelGap {
 				t.Errorf("%q is about %dpx, wider than the %dpx gap leaves it", text, width, gap)
 			}

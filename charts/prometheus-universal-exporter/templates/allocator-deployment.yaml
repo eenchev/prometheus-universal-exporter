@@ -71,8 +71,13 @@ spec:
         {{- /* The allocator reads its files at start, so a change to the
                configuration or a target file rolls it; it keeps no state,
                and the exporter pods keep their last bundle meanwhile. So
-               allocator.podAnnotations cannot replace checksum/config. */}}
-        {{- $checksum := print (include (print $.Template.BasePath "/configmap.yaml") .) (include (print $.Template.BasePath "/allocator-configmaps.yaml") .) | sha256sum }}
+               allocator.podAnnotations cannot replace checksum/config. It
+               watches them too, every minute by default, so a change of the
+               configuration's web.ui alone, which it applies in place, does
+               not roll it; see configChecksum. */}}
+        {{- $watchInterval := include "prometheus-universal-exporter.optionalDuration" $allocator.configWatchInterval }}
+        {{- $watches := or (not $watchInterval) (include "prometheus-universal-exporter.watches" $watchInterval) }}
+        {{- $checksum := print (include "prometheus-universal-exporter.configChecksum" (list . $watches)) (include (print $.Template.BasePath "/allocator-configmaps.yaml") .) | sha256sum }}
         {{- $podAnnotations := deepCopy ($allocator.podAnnotations | default dict) }}
         {{- $_ := set $podAnnotations "checksum/config" $checksum }}
         {{- include "prometheus-universal-exporter.metadataAnnotations" (list . $podAnnotations) | nindent 8 }}
@@ -162,9 +167,6 @@ spec:
             {{- end }}
             {{- with include "prometheus-universal-exporter.optionalDuration" $allocator.discoveryRefreshInterval }}
             - {{ printf "--discovery.refresh-interval=%s" . | quote }}
-            {{- end }}
-            {{- with include "prometheus-universal-exporter.optionalDuration" $allocator.showGone }}
-            - {{ printf "--web.show-gone=%s" . | quote }}
             {{- end }}
             {{- /* Unset takes the allocator's default, 1000; 0 is refused, not
                    taken for unset. */}}

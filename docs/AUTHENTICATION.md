@@ -1020,7 +1020,7 @@ login at https://appliance.example/api/v2/login failed: the login was answered w
 What the server answered belongs to the operator: an identity provider's
 refusal may name the user, the client or the directory that it asked. It is
 in the exporter's log and, with
-[`--web.debug=full`](DEBUGGING.md#debugging-collectors), in a debug
+[`web.ui.debug: full`](DEBUGGING.md#debugging-collectors), in a debug
 probe's report and on the [status page](ENDPOINTS.md#status-page). The
 caller of the probe gets only the status and where to find the rest:
 
@@ -1169,7 +1169,7 @@ timeout that Prometheus would send. A target that never answers therefore
 ends in the exporter's own error after the timeout, instead of a page that
 waits forever. A credential left blank is not sent at all.
 
-The page probes whatever `--web.debug` says. With it at `edit` or `full` the
+The page probes whatever `web.ui.debug` says. With it at `edit` or `full` the
 same page also has the
 [debug tools](DEBUGGING.md#debugging-on-the-collectors-page): the
 collector's YAML, the playground and pasted responses, and at `full` a
@@ -1182,13 +1182,13 @@ header is never asked to carry both.
 
 ### Debugging collectors
 
-`--web.debug` turns on [debugging](DEBUGGING.md#debugging-collectors) at
+`web.ui.debug` turns on [debugging](DEBUGGING.md#debugging-collectors) at
 one of two levels. The difference between them is what a visitor of the
 exporter's pages is shown of the targets:
 
 - **`edit`** adds tools to `/collectors` that run a collector on a response
   that the visitor pastes. Such a run fetches nothing and contacts no
-  target. *Probe* answers there what `/probe` answers, as without the flag. `/probe?debug=true` and
+  target. *Probe* answers there what `/probe` answers, as at `off`. `/probe?debug=true` and
   `/static-targets?debug=<name>` stay refused (`403`).
 - **`full`** adds what shows a target's answer: the page fetching a target
   through a configured collector or scraping a static target, and the two
@@ -1270,7 +1270,7 @@ do is prevented from reaching further than that:
   against the response, bounded by the probe's deadline, the collector's
   limits and 4 runs of the page at a time.
 
-`--web.debug=dangerous` lifts the two rules above that restrict the
+`web.ui.debug: dangerous` lifts the two rules above that restrict the
 playground to the response (no file of the server's, and no Python), and
 lets it make its own request
 ([Dangerous debug mode](DEBUGGING.md#dangerous-debug-mode)). With it,
@@ -1376,7 +1376,7 @@ the exporter for requests to the page's own origin. They are `same-origin`,
 the page reads their answers, and no header tells them from the exporter's
 own pages. With Basic Auth they fail, since the browser holds no credential
 for the page's name. Without it, the page could probe targets and read what
-they answered, open the Collectors page, and with `--web.debug=dangerous` run
+they answered, open the Collectors page, and with `web.ui.debug: dangerous` run
 code on the exporter's machine.
 
 So, while the exporter has no Basic Auth, every endpoint except `/health`

@@ -165,7 +165,9 @@ func settingChanges(before, after *model.Config) changeLists {
 		{"otlp", !before.OTLP.Enabled && !after.OTLP.Enabled || reflect.DeepEqual(before.OTLP, after.OTLP)},
 		{"rate_limits", sameEntries(before.RateLimits, after.RateLimits)},
 		{"secret_stores", sameEntries(before.SecretStores, after.SecretStores)},
-		{"web", reflect.DeepEqual(before.Web, after.Web)},
+		{"web.basic_auth", reflect.DeepEqual(before.Web.BasicAuth, after.Web.BasicAuth)},
+		{"web.self_metrics", reflect.DeepEqual(before.Web.SelfMetrics, after.Web.SelfMetrics)},
+		{"web.ui", reflect.DeepEqual(before.Web.UI, after.Web.UI)},
 	} {
 		if !setting.same {
 			changed = append(changed, setting.key)

@@ -15,7 +15,7 @@ import (
 // Edit a copy of a grpc collector that reads its descriptors from files,
 // a descriptor set or .proto files, leaves the files out, as it leaves out
 // every key naming one, and the copy loads as a playground, whose request
-// is never made, with and without --web.debug=dangerous.
+// is never made, with and without web.ui.debug: dangerous.
 func TestEditACopyOfAGRPCCollectorWithDescriptorFilesLoads(t *testing.T) {
 	dir := t.TempDir()
 	set := grpctest.WriteProtoset(t, filepath.Join(dir, "queue.pb"), true)

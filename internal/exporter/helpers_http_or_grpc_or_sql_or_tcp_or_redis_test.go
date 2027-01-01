@@ -14,7 +14,7 @@ import (
 // requireFreeTextWithheld loads collectors, the collectors list of a
 // configuration whose request values hold the credential s3cret, and checks
 // that neither the configured view of each nor its Edit a copy, with and
-// without --web.debug=dangerous, shows it, each holding redact.Mask in
+// without web.ui.debug: dangerous, shows it, each holding redact.Mask in
 // its place.
 func requireFreeTextWithheld(t *testing.T, collectors string) {
 	t.Helper()

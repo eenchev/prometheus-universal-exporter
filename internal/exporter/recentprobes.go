@@ -77,7 +77,7 @@ const (
 type recentProbeKey struct {
 	collector, target, params string
 	// replay is the probe's query (collector, target and parameters,
-	// encoded), which the page links with debug=true at --web.debug=full.
+	// encoded), which the page links with debug=true at web.ui.debug: full.
 	// It is set only when the target and every parameter are shown as they
 	// were sent, not withheld, masked or cut. It is empty when anything is
 	// shown otherwise, since the page can only resend the probe with what
@@ -374,7 +374,7 @@ type probeStatusRow struct {
 	Age          string `json:"-"`
 	DurationText string `json:"-"`
 	LastErrorAge string `json:"-"`
-	// DebugLink is, at --web.debug=full, the probe sent again with
+	// DebugLink is, at web.ui.debug: full, the probe sent again with
 	// debug=true, relative to the page, for a key that shows the probe as
 	// it was sent (recentProbeKey.replay); empty otherwise.
 	DebugLink string `json:"-"`
@@ -456,7 +456,7 @@ func (s *Server) probeRowsAt(now time.Time) []probeStatusRow {
 			results[i] = p.Result
 		}
 		row.StripText = stripText(results, "probe")
-		if s.debug >= DebugFull && entry.key.replay != "" {
+		if s.debugLevel() >= DebugFull && entry.key.replay != "" {
 			row.DebugLink = probeLink + entry.key.replay + "&" + probeDebugParam + "=true"
 		}
 		rows = append(rows, row)

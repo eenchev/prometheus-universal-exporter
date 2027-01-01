@@ -207,7 +207,7 @@ func TestTheDebugPageWithholdsAConfiguredCollectorsCredentials(t *testing.T) {
 			_, text := textareaOf(t, page)
 			for _, secret := range secrets {
 				if strings.Contains(page, secret) || strings.Contains(answer.YAML, secret) {
-					t.Errorf("--web.debug=%s: %s is shown with %q:\n%s", level, name, secret, answer.YAML)
+					t.Errorf("web.ui.debug=%s: %s is shown with %q:\n%s", level, name, secret, answer.YAML)
 				}
 			}
 			if text != answer.YAML {

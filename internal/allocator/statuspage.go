@@ -226,7 +226,7 @@ func (a *Allocator) serveStatusPage(w http.ResponseWriter, r *http.Request) {
 	if format == "fragment" {
 		t = content
 	} else {
-		frame.Refresh = pagekit.NewRefreshControl(0, query.Get("refresh"))
+		frame.Refresh = a.refreshControl(query.Get("refresh"))
 	}
 	var data any = frame
 	if format == "fragment" {

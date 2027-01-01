@@ -369,29 +369,23 @@ are skipped and the text checks of the templates still run:
    `defaultLabels` and `defaultAnnotations`; a `podLabels` key the chart sets
    itself MUST fail rendering, and a `podAnnotations` `checksum/config` MUST
    be replaced by the chart's.
-19. Debugging collectors: `server.debug` of `edit`, `full` and `dangerous`
-   MUST render `--web.debug` with that level; the default and
-   `off` MUST render no `--web.debug`; any other value MUST fail rendering,
-   naming `server.debug`; and the flag in `extraArgs` MUST fail rendering,
-   naming `server.debug`. The notes MUST warn of `dangerous`, and at `full`
-   and by default not.
+19. The web pages: `server.debug` and `server.statusRefresh` MUST fail
+   rendering, being keys of the configuration. A change of `web.ui` alone
+   MUST keep the exporter pods' checksum with `server.configWatchInterval`
+   of `60s` and change it with none, `0` and `0s`, and MUST keep the allocator
+   pods' but with `allocator.configWatchInterval` of `0` and `0s`; a change of
+   another key of `web` MUST change them. The notes MUST warn while
+   `web.ui.debug` is `dangerous`, and at `full`, by default and for a
+   `config.yaml` that is no YAML not.
    Likewise `server.gzipLevel` of `0`, `9` and `"6"`
    MUST render `--web.gzip-level` with that level, the default MUST render
    none, `10`, `-1`, `1.5` and `"fast"` MUST fail rendering naming
    `server.gzipLevel`, and `--web.gzip-level` in `extraArgs` MUST fail
-   rendering naming `server.gzipLevel`. Likewise `server.statusRefresh` of
-   `off`, `5s`, `30s`, `1m30s`, `1h` and `24h` MUST render
-   `--web.status-refresh` with that value, the default MUST render none,
-   `4s`, `0s`, `0m0s`, `24h1s`, `25h`, `1.5s`, `500ms`, `30`, `never` and
-   `OFF` MUST fail rendering naming `server.statusRefresh`, with the schema
-   checked and with it skipped, and `--web.status-refresh` in `extraArgs`
-   MUST fail rendering naming `server.statusRefresh`. In a values file, an
-   unquoted `off`, which is `false` to YAML, MUST be `off` for
-   `server.debug` and `server.statusRefresh`, and an unquoted `0` MUST be
-   `0` for `server.configWatchInterval`, `server.probeTimeoutOffset`,
-   `server.probeDefaultTimeout`, `allocator.settle`,
-   `allocator.configWatchInterval` and `allocator.showGone`, while `true` and
-   any other number MUST fail rendering naming the value.
+   rendering naming `server.gzipLevel`. In a values file, an unquoted `0`
+   MUST be `0` for `server.configWatchInterval`, `server.probeTimeoutOffset`,
+   `server.probeDefaultTimeout`, `allocator.settle` and
+   `allocator.configWatchInterval`, while any other number MUST fail rendering
+   naming the value.
 20. Names, network policy, monitors and scheduling: releases `blue` and
    `green` MUST get objects of their own names, a release named after the
    chart the chart's name, and `fullnameOverride` its own; releases `123` and

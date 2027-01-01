@@ -647,7 +647,7 @@ start once and then serves scrape after scrape.
   ```
 
   That is the error the exporter's log, a debug probe's report and, with
-  `--web.debug=full`, the status page show. A probe's caller is answered the
+  `web.ui.debug: full`, the status page show. A probe's caller is answered the
   exception's type and the line of the innermost frame of the script, without
   the message or the source lines, which are what the script made of the
   data: `python transform failed: ZeroDivisionError at line 2 of the script;

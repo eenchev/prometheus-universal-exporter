@@ -21,7 +21,7 @@ import (
 // run. The next whole scrape is a success again.
 func TestAPartialScrapeIsShownAsOne(t *testing.T) {
 	server := statusTargets(t)
-	server.debug = DebugFull
+	server.SetDebug(DebugFull)
 	const partial = "11 of 53 read: 42 of 53 not read, as the scrape was cut short: its time ran out"
 	fetchFrom, whole := server.fetchCollector, false
 	server.fetchCollector = func(ctx context.Context, target string, c *model.Collector, overrides fetch.RequestOverrides, forwarded http.Header) (*fetch.HTTPResponse, error) {

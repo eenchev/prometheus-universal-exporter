@@ -188,9 +188,9 @@ func TestAnSSHExecCollectorsOutputInPython(t *testing.T) {
 
 // What a failed command wrote to stderr is the operator's: the log shows
 // it, masked, and so do a debug probe's report and the status page with
-// --web.debug=full. The probe's caller is answered the exit status and that
+// web.ui.debug: full. The probe's caller is answered the exit status and that
 // stderr is in the log, since stderr may quote a file of the host's; below
-// --web.debug=full the status page, read by whoever may call /probe, shows
+// web.ui.debug: full the status page, read by whoever may call /probe, shows
 // the same as the caller is answered.
 func TestAnSSHExecProbeIsNotAnsweredStderr(t *testing.T) {
 	for _, level := range []DebugLevel{DebugOff, DebugEdit, DebugFull} {
@@ -223,12 +223,12 @@ func TestAnSSHExecProbeIsNotAnsweredStderr(t *testing.T) {
 			status := probeOnce(t, exp, "/static-targets/status?format=json", nil).Body.String()
 			if level != DebugFull {
 				if strings.Contains(status, "root:x:0:0:root") || !strings.Contains(status, callerText) {
-					t.Errorf("the status page shows, at --web.debug=%s:\n%s\nwant the caller's text, not stderr", level, status)
+					t.Errorf("the status page shows, at web.ui.debug=%s:\n%s\nwant the caller's text, not stderr", level, status)
 				}
 				return
 			}
 			if !strings.Contains(status, "root:x:0:0:root") {
-				t.Errorf("the status page does not show stderr at --web.debug=full:\n%s", status)
+				t.Errorf("the status page does not show stderr at web.ui.debug: full:\n%s", status)
 			}
 			if report := probeOnce(t, exp, probe+"&debug=true", nil).Body.String(); !strings.Contains(report, "root:x:0:0:root") {
 				t.Errorf("the debug report does not show stderr:\n%s", report)

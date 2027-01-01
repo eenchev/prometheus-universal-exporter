@@ -1246,7 +1246,7 @@ Each file that a reload puts in force is logged with what it changed, under
 `changes`. The `configuration reloaded` line names the collectors added,
 removed and changed. The `static targets reloaded` line does the same for
 the static targets. Both then name the other keys of their file that changed,
-as `settings changed: otlp, web` or
+as `settings changed: otlp, web.ui` or
 `static target settings changed: interval`. Each list is sorted, and a reload
 without changes says `no changes`:
 
@@ -1263,7 +1263,8 @@ without changes says `no changes`:
 - A static target is changed when anything in its entry differs, including
   the file's defaults that it takes.
 - The settings of the configuration file are `denied_targets`, `otlp`,
-  `rate_limits`, `secret_stores` and `web`; those of the static target file
+  `rate_limits`, `secret_stores`, `web.basic_auth`, `web.self_metrics` and
+  `web.ui`; those of the static target file
   are `concurrency` and `interval`.
 - Each list names ten entries and counts the rest (`collectors added: a01,
   …, a10 and 30 more`), so a reload that replaces a whole file writes a line

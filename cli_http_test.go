@@ -817,23 +817,6 @@ func TestDryRunReportsALabelExpressionOfBlanks(t *testing.T) {
 	}
 }
 
-// --web.debug takes off, edit, full or dangerous, in any case, and nothing else, which
-// is a command-line error before --dry-run.
-func TestTheDebugLevelIsACommandLineChoice(t *testing.T) {
-	for _, level := range []string{"off", "edit", "full", "FULL"} {
-		out := runCLI(t, "--dry-run", "--config.file=configs/config.example.yaml", "--web.debug="+level)
-		if out.code == 2 || strings.Contains(out.stderr, "web.debug") {
-			t.Errorf("--web.debug=%s: exit=%d stderr=%s", level, out.code, out.stderr)
-		}
-	}
-	for _, args := range [][]string{{"--web.debug=on"}, {"--dry-run", "--config.file=configs/config.example.yaml", "--web.debug=true"}, {"--web.debug="}} {
-		out := runCLI(t, args...)
-		if out.code != 2 || !strings.Contains(out.stderr, "is not a level; use off, edit, full or dangerous") || out.stdout != "" {
-			t.Errorf("%v: exit=%d stderr=%s stdout=%s", args, out.code, out.stderr, out.stdout)
-		}
-	}
-}
-
 // The level is the server's: off serves no debug tools, edit serves them
 // and refuses a debug probe, and full serves both.
 func TestTheDebugLevelReachesTheServer(t *testing.T) {
@@ -850,24 +833,24 @@ func TestTheDebugLevelReachesTheServer(t *testing.T) {
 		"edit": {http.StatusMethodNotAllowed, http.StatusForbidden},
 		"full": {http.StatusMethodNotAllowed, http.StatusBadRequest},
 	} {
-		var args []string
+		ui := ""
 		if level != "" {
-			args = append(args, "--web.debug="+level)
+			ui = "web: {ui: {debug: " + level + "}}\n"
 		}
-		p := startHeldExporter(t, args...)
+		p := startHeldExporterWith(t, ui)
 		// A debug probe of a collector that does not exist is refused 400
 		// when debug probes are served, and 403 when they are not.
 		if page, probe := get(p, "/debug/run"), get(p, "/probe?collector=nobody&debug=true"); page != want[0] || probe != want[1] {
-			t.Errorf("--web.debug=%s: the debug tools %d, the debug probe %d, want %v", level, page, probe, want)
+			t.Errorf("web.ui.debug: %s: the debug tools %d, the debug probe %d, want %v", level, page, probe, want)
 		}
 		_ = p.cmd.Process.Kill()
 	}
 }
 
-// At --web.debug=dangerous the exporter starts and warns, at warn, of what it
+// At web.ui.debug: dangerous the exporter starts and warns, at warn, of what it
 // lets the Collectors page's playground do.
 func TestTheDangerousDebugModeIsWarnedOf(t *testing.T) {
-	p := startHeldExporter(t, "--web.debug=dangerous")
+	p := startHeldExporterWith(t, "web: {ui: {debug: dangerous}}\n")
 	defer func() { _ = p.cmd.Process.Kill() }()
 	resp, err := http.Get("http://" + p.address + "/collectors")
 	if err != nil {
@@ -876,7 +859,7 @@ func TestTheDangerousDebugModeIsWarnedOf(t *testing.T) {
 	_ = resp.Body.Close()
 	warned := false
 	for line := range strings.SplitSeq(p.logs.String(), "\n") {
-		if strings.Contains(line, `"level":"WARN"`) && strings.Contains(line, `"msg":"--web.debug=dangerous is on: the Collectors page's playground runs Python and reads the server's files with the exporter's permissions`) {
+		if strings.Contains(line, `"level":"WARN"`) && strings.Contains(line, `"msg":"web.ui.debug: dangerous is on: the Collectors page's playground runs Python and reads the server's files with the exporter's permissions`) {
 			warned = true
 		}
 	}

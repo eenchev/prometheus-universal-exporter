@@ -258,3 +258,41 @@ func TestChartChecksumFollowsEveryConfigurationFile(t *testing.T) {
 		seen[sum] = name
 	}
 }
+
+// With server.configWatchInterval the pods reload a change of web.ui alone
+// in place, so it does not roll them, while any other change does; without
+// the watch every change does.
+func TestChartRollsNoPodForAChangeOfThePagesItReloads(t *testing.T) {
+	helm := requireHelm(t)
+	checksum := func(watch, config string) string {
+		args := append(setFiles(t, "config.data.", map[string]string{"config.yaml": config, "collectors-a.yaml": "collectors: []\n"}),
+			"--show-only", "templates/deployment.yaml", "--set", "server.configWatchInterval="+watch)
+		out, ok := helmTemplate(t, helm, chartDir, args...)
+		if !ok {
+			t.Fatalf("rendering failed:\n%s", out)
+		}
+		match := regexp.MustCompile(`checksum/config: ([0-9a-f]{64})\n`).FindStringSubmatch(out)
+		if match == nil {
+			t.Fatalf("the pod template has no checksum/config annotation:\n%s", out)
+		}
+		return match[1]
+	}
+	const settings = "web: {self_metrics: {created_timestamps: true}}\n" + exampleCollectors
+	for _, tc := range []struct {
+		what, before, after string
+		watched             bool // rolls the pods that watch their files
+	}{
+		{"pages switched off", exampleCollectors, "web: {ui: {enabled: false}}\n" + exampleCollectors, false},
+		{"debugging switched on", "web: {ui: {enabled: false}}\n" + exampleCollectors, "web: {ui: {debug: full}}\n" + exampleCollectors, false},
+		{"pages switched off beside another setting", settings, strings.Replace(settings, "web: {", "web: {ui: {enabled: false}, ", 1), false},
+		{"another setting of web", exampleCollectors, settings, true},
+		{"pages and another setting", "web: {ui: {debug: full}}\n" + exampleCollectors, settings, true},
+		{"a file that is no YAML", "web: [\n", "web: [ \n", true},
+	} {
+		for watch, want := range map[string]bool{"": true, "0": true, "0s": true, "60s": tc.watched} {
+			if rolls := checksum(watch, tc.before) != checksum(watch, tc.after); rolls != want {
+				t.Errorf("%s with server.configWatchInterval %q rolls the pods: %v, want %v", tc.what, watch, rolls, want)
+			}
+		}
+	}
+}

@@ -56,7 +56,7 @@ It reads answers in JSON, NDJSON, server-sent events, YAML, TOML, INI, XML, CSV,
 * Self-metrics, including the standard `go_` and `process_` series and optionally per-request series
 * A target allocator that splits static targets over the exporter's pods
 * A HorizontalPodAutoscaler or a KEDA ScaledObject that can scale on how busy the pods are, or on static targets per pod, with the target allocator
-* Debug tools on the Collectors page that run a collector on a pasted or fetched answer and show every stage (`server.debug`)
+* Debug tools on the Collectors page that run a collector on a pasted or fetched answer and show every stage (`web.ui.debug` in `config.yaml`)
 
 ## Prerequisites
 
@@ -1045,9 +1045,7 @@ The exporter's flags are set through chart values. Every flag a serving exporter
 | `server.configWatchInterval` | `--config.watch-interval`, a Go duration from `0` to `24h` such as `60s` or `1m30s` | unset: the files are not watched |
 | `server.expandEnv` | `--config.expand-env` | off |
 | `server.enableLifecycle` | `--web.enable-lifecycle` | off |
-| `server.debug` | `--web.debug`: `off`, `edit`, `full` or `dangerous` | off |
 | `server.gzipLevel` | `--web.gzip-level`: `0` to `9` | unset: the exporter's `1` |
-| `server.statusRefresh` | `--web.status-refresh`: `off`, or `30s` to `24h` | unset: the exporter's `off` |
 | `server.allowedHosts` | `--web.allowed-hosts`: host names, or globs such as `*.example.com`, a browser may reach the exporter by without Basic Auth, besides IP addresses, `localhost`, names of one label and names under `svc`, `local`, `internal` and the other private suffixes ([DNS rebinding](../../docs/AUTHENTICATION.md#dns-rebinding)); with `ingress.enabled` the chart adds `ingress.hosts`' names | `[]`: only `ingress.hosts`' names, with the ingress |
 | `server.allocatorCapacity` | `--allocator.capacity`, with `allocator.enabled` alone: `0.1` to `100` with at most three decimals | unset: the exporter's `1` |
 | `staticTargets.enabled` | `--static-targets.file` | off |
@@ -1078,8 +1076,6 @@ The exporter's flags are set through chart values. Every flag a serving exporter
 - `0` sends responses uncompressed, which Prometheus also accepts, for when the network is cheaper than the pod's CPU.
 
 It takes a whole number from `0` to `9`, as a number or a string. Anything else fails rendering, as does `--web.gzip-level` in `extraArgs`. The default, empty, renders no flag.
-
-`server.statusRefresh` is how often the status page, at the static targets path followed by `/status`, refreshes itself when its URL has no `?refresh=` (see [Status page](../../docs/ENDPOINTS.md#status-page)). It is `off`, or whole hours, minutes and seconds from `30s` to `24h`, such as `30s` or `5m`, for a page left open on a wall screen. Anything else fails rendering, as does `--web.status-refresh` in `extraArgs`. The default, empty, renders no flag, and the page does not refresh by itself until someone picks an interval on it.
 
 `server.probeMaxConcurrent` limits the trips to targets (probes and static target scrapes) of all collectors together, on top of each collector's `max_concurrent_probes`. Each trip holds a response and its series in memory, so this limits what a burst of probes can cost the pod. A probe over the limit is answered `503`, and a static target scrape waits for a slot. The default, `64`, is one trip for each 8 MiB of the default memory limit: 64 answers of 0.9 MB, asked for at once, took 390 MB, and 128 of them had the pod killed for its memory. Raise it in step with `resources.limits.memory`, lower it when answers are larger than about 1 MB, and see [Limiting concurrent probes](../../docs/RUNNING.md#limiting-concurrent-probes) for what each size of answer needs. `http_exporter_trips_in_flight` shows how close to the limit a pod runs.
 
@@ -1156,22 +1152,37 @@ Raise `terminationGracePeriodSeconds` further if `otlp.timeout` is longer than i
 
 `server.enableLifecycle` enables `/-/reload`. A `POST` or `PUT` to it reloads the configuration immediately and answers `200` when the configuration was accepted, or `500` with the reason when it was not. See [Reloading on demand](../../docs/RUNNING.md#reloading-on-demand). A chart-managed ConfigMap does not need it, because a change rolls the Deployment. It is for a ConfigMap updated in place with `config.enabled: false`. Like `probeTimeoutOffset`, the flag is rendered only when set, so older images still start.
 
-`server.debug` sets how far collectors can be debugged. See [Debugging collectors](../../docs/DEBUGGING.md#debugging-collectors).
-
-- `edit` adds debug tools to the Collectors page, `/collectors`, which run a collector written there, or a configured one, on a pasted response. They show each stage of the trip and the series a probe would serve. Nothing is put in force and nothing is fetched, and a collector written on the page never runs Python or reads a file of the pod.
-- `full` adds everything that shows a target's answer: fetching a target through a configured collector or scraping a static target on that page, `/probe?...&debug=true` and `/static-targets?debug=<name>`. The status page also shows each error in full, including the values of the answer it quotes and details meant for the operator alone, such as an `sshexec` command's stderr. Turn `full` on while you fix a collector, and off again afterwards.
-
-- `dangerous` is `full` without the restrictions on the Collectors page's playground (see [Dangerous debug mode](../../docs/DEBUGGING.md#dangerous-debug-mode)).
-
-Empty and `off` render no flag. Anything else fails rendering, as does `--web.debug` in `extraArgs`.
-
-**The `dangerous` level lives up to its name.** The Collectors page's playground then runs Python in a sandbox that does not stop a script written to escape it. It reads any file in the pod with the exporter's permissions, including mounted Secrets and the service account token, and makes its own requests to any host the pod can reach. Anyone who can open the page can do the same. Turn it on only for a debugging session that no one else can reach, such as a port-forward to your own release, and never in a shared deployment. The install notes show a warning while it is on.
+The web pages have no values of their own: they are set by `web.ui` in `config.yaml`, which the pods can reload without a restart. See [Switching the web pages](#switching-the-web-pages).
 
 The one-shot flags (`--dry-run`, `--print-schema`, `--version`, `--healthcheck`, and `--login.authorize` with `--login.authorize-url`, `--login.redirect-url` and `--login.token-file`) print or check something and exit, so they have no values. Run them as a separate command or, for `--healthcheck`, with [`healthProbes.mode: exec`](#probes). A flag that an exporter image has but this chart version does not know yet goes in `extraArgs`, described under [Extra volumes and arguments](#extra-volumes-and-arguments).
 
 ### Configuration mount and rollout
 
-The ConfigMap is mounted at `/etc/prometheus-universal-exporter/config.yaml`, and its checksum is part of the Deployment's pod template. A configuration change therefore rolls the Deployment instead of waiting for the kubelet to refresh a mounted file. The checksum also covers the inline [`sshAuth.knownHosts`](#ssh-file-collectors) lines. Set `server.configWatchInterval`, for example to `60s`, when the pods should reload in place instead.
+The ConfigMap is mounted at `/etc/prometheus-universal-exporter/config.yaml`, and its checksum is part of the Deployment's pod template. A configuration change therefore rolls the Deployment instead of waiting for the kubelet to refresh a mounted file. The checksum also covers the inline [`sshAuth.knownHosts`](#ssh-file-collectors) lines. With `server.configWatchInterval`, for example `60s`, a change of `web.ui` alone is reloaded in place instead ([Switching the web pages](#switching-the-web-pages)).
+
+### Switching the web pages
+
+[`web.ui`](../../docs/ENDPOINTS.md#switching-the-pages-on-and-off) in `config.yaml` says whether the web pages are served, how far collectors can be debugged on them (`off`, `edit`, `full` or `dangerous`) and how often the status page refreshes itself. To switch them in a running release without restarting a pod, have the pods watch the configuration:
+
+```yaml
+server:
+  configWatchInterval: 60s
+config:
+  data:
+    config.yaml: |
+      web:
+        ui:
+          enabled: true
+          debug: full
+          debug_until: 2027-01-02T18:00:00Z
+      collectors: []
+```
+
+The pods' checksum then leaves `web.ui` out: a change of it alone rolls no pod, and the pods apply it within the interval and the minute or so that the kubelet takes to update the mounted file. Scrapes, caches, connections and counters go on as they were. Every other change of the configuration rolls the pods as before. Setting `configWatchInterval` itself rolls them once, so set it before you need it.
+
+With the [target allocator](#target-allocator) no value is needed. The allocator reads the files again every minute, switches its own pages and hands the change to the exporter pods, and no pod restarts unless `allocator.configWatchInterval` is `0`.
+
+**The `dangerous` level lives up to its name.** The Collectors page's playground then runs Python in a sandbox that does not stop a script written to escape it. It reads any file in the pod with the exporter's permissions, including mounted Secrets and the service account token, and makes its own requests to any host the pod can reach. Anyone who can open the page can do the same. It takes effect only in a pod that starts with it; a pod that reloads it debugs at `full`. Turn it on only for a debugging session that no one else can reach, such as a port-forward to your own release, and never in a shared deployment. The install notes show a warning while it is on.
 
 ### Collector files
 
@@ -1215,7 +1226,7 @@ A collector file holds `collectors` and, optionally, a [`defaults`](../../docs/C
 
 - Collector names must be unique across `config.yaml` and every file, or the pod refuses to start.
 - A pattern such as `*.yaml` matches every key except `config.yaml`, which the exporter never reads as a collector file. The static target document is mounted in its own directory, `/etc/prometheus-universal-exporter-static-targets`, so no pattern here matches it.
-- A file changes the ConfigMap checksum as `config.yaml` does, so a change rolls the Deployment or, with `server.configWatchInterval`, is reloaded in place.
+- A file changes the ConfigMap checksum as `config.yaml` does, so a change rolls the Deployment.
 - Collector files kept in a separate ConfigMap can be mounted with `extraVolumes` and `extraVolumeMounts` at their own path, such as `/etc/collectors`, and listed by absolute path: `/etc/collectors/*.yaml`.
 
 Every file reaches the pod exactly as given, whatever its name and whatever the indentation of its first line. A file is rendered into the ConfigMap as readable text. A file that YAML text cannot hold unchanged (one with carriage returns or control characters, or ending in blank lines or trailing spaces) is rendered as base64 under the ConfigMap's `binaryData` instead, and is the same file in the pod.
@@ -2304,7 +2315,6 @@ allocator refuses.
 | `allocator.configWatchInterval` | `""`: `60s` | `--config.watch-interval`: how often the allocator reads the configuration and the target ConfigMaps again for changes, which reach the exporter pods at once after; the kubelet takes up to about a minute more to update a mounted ConfigMap. A Go duration from zero to `24h`, `0s` reading them once at the start; anything else fails rendering. Empty leaves the flag out. |
 | `allocator.discoveryRefreshInterval` | `""`: each kind's own | `--discovery.refresh-interval`: how often the allocator asks a discovery source that sets no `refresh_interval`, whatever its kind. A Go duration from `1s` to `24h`; anything else fails rendering. Empty leaves the flag out and each kind its own default: `1m` for `file_sd` and `http_sd`, `30s` for `kubernetes` and `dns_sd`, `5m` for `gcp_projects`, and `10s` for an observer of the discovery rules. [How fast changes reach the exporters](../../docs/ALLOCATOR.md#how-fast-changes-reach-the-exporters) lists every delay and its setting, Prometheus's `allocator.scrapeConfig.refreshInterval` among them. |
 | `allocator.balanceFactor` | unset | `--allocation.balance-factor`: how far above its fair share of the targets' weight a member's load may go before a target its hash gives it goes to the next member; 1 holds every member to its fair share, 10 lets hashing place everything for up to 10 members. A number from `1` to `10` with at most three decimals, or rendering fails. Empty leaves the flag out and the allocator's default, `1.25`, in force. |
-| `allocator.showGone` | `""`: `1h` | `--web.show-gone`: how long the diagram of the allocator's [status page](../../docs/ALLOCATOR.md#status-page) goes on drawing an exporter or allocator pod that stopped, in grey, or that stopped answering, in red. A Go duration from zero to `24h`; anything else fails rendering. `0s` drops it at once. |
 | `allocator.maxMembers` | `1000` | `--members.max`: how many live members the allocator takes; the heartbeat of a new pod beyond them is refused until one stops heartbeating. A `replicaCount` or `autoscaling.maxReplicas` above it fails rendering. |
 | `allocator.sameVersion` | `false` | `--members.same-version`: exporter pods whose version is not the allocator's are kept out of the member list. They stay listed on the allocator's page, marked *kept out: other version*, get no targets and no probes, and both the allocator and the pod log it, until they run the allocator's version. The allocator and the exporters share the image, so the versions differ only while `image.tag` and `allocator.image.tag` differ, or during a rollout, when only the pods of the allocator's version scrape, and none when no pod runs it: upgrade both together, or leave it off meanwhile ([Exporters of another version](../../docs/ALLOCATOR.md#exporters-of-another-version)). |
 | `allocator.logLevel` | `info` | `debug`, `info`, `warn` or `error`. |
@@ -2457,7 +2467,7 @@ Whole numbers inside the other Kubernetes structures the chart passes through, s
 | `neg` | object | disabled | GKE Network Endpoint Group annotations on the Service. |
 | `ingress` | object | disabled | Class, hosts, paths, TLS and annotations. Needs `webAuth` or `exposure.allowWithoutWebAuth`; see [Exposing the exporter](#exposing-the-exporter). |
 | `exposure.allowWithoutWebAuth` | boolean | `false` | Lets `ingress.enabled`, and `service.type` `NodePort` or `LoadBalancer`, render without `webAuth`, for callers authenticated where the chart cannot see it; see [Exposing the exporter](#exposing-the-exporter). |
-| `server` | object | see [Exporter flags](#exporter-flags) | Exporter flags: `listenAddress`, `pythonPath`, `logLevel`, `logTraceId`, `probeTimeoutOffset`, `probeDefaultTimeout`, `probeMaxTimeout`, `probeMaxConcurrent`, `pythonMaxWorkers`, `pythonMaxIdleWorkers`, `pythonIdleTimeout`, `shutdownTimeout`, `shutdownDelay`, `enableLifecycle`, `debug`, `gzipLevel`, `statusRefresh`, `allowedHosts`, `allocatorCapacity`, `configWatchInterval`, `expandEnv`. |
+| `server` | object | see [Exporter flags](#exporter-flags) | Exporter flags: `listenAddress`, `pythonPath`, `logLevel`, `logTraceId`, `probeTimeoutOffset`, `probeDefaultTimeout`, `probeMaxTimeout`, `probeMaxConcurrent`, `pythonMaxWorkers`, `pythonMaxIdleWorkers`, `pythonIdleTimeout`, `shutdownTimeout`, `shutdownDelay`, `enableLifecycle`, `gzipLevel`, `allowedHosts`, `allocatorCapacity`, `configWatchInterval`, `expandEnv`. |
 | `terminationGracePeriodSeconds` | integer | unset | The pod's grace period; see [Shutting down](#shutting-down). |
 | `preStop` | object | unset | The exporter container's preStop hook, a Kubernetes lifecycle handler: an exec, an HTTP GET or a sleep; see [Shutting down](#shutting-down). |
 | `env` / `envFrom` | array | `[]` | Container environment, in the Kubernetes shapes. |
@@ -2465,7 +2475,7 @@ Whole numbers inside the other Kubernetes structures the chart passes through, s
 | `extraVolumes` / `extraVolumeMounts` | array | `[]` | Volumes and mounts beyond the chart's own. |
 | `config` | object | enabled | `enabled`, and `data` holding `config.yaml` and any [collector files](#collector-files), each rendered as it is given. |
 | `staticTargets` | object | disabled | Static targets rendered into a ConfigMap of their own. |
-| `allocator` | object | disabled | The target allocator and the exporter in allocator mode: `enabled`, `replicas`, `image`, `resources`, `livenessProbe`, `readinessProbe`, `settle`, `heartbeatInterval`, `configWatchInterval`, `discoveryRefreshInterval`, `showGone`, `maxMembers`, `sameVersion`, `balanceFactor`, `logLevel`, `peerCheckInterval`, `peerCheckTimeout`, `peerFailureThreshold`, `peerSnapshotTimeout`, `tokenSecret`, `staticTargets`, `probeJobs`, `observers`, `selfMetrics`, `extraVolumes`, `extraVolumeMounts`, `networkPolicy`, `pdb`, `podLabels`, `podAnnotations`, `terminationGracePeriodSeconds`, `preStop`, `priorityClassName`, `nodeSelector`, `tolerations`, `affinity`, `topologySpreadConstraints`, `serviceMonitor`, `scrapeConfig`, `rbac`, `serviceAccount`; see [Target allocator](#target-allocator). |
+| `allocator` | object | disabled | The target allocator and the exporter in allocator mode: `enabled`, `replicas`, `image`, `resources`, `livenessProbe`, `readinessProbe`, `settle`, `heartbeatInterval`, `configWatchInterval`, `discoveryRefreshInterval`, `maxMembers`, `sameVersion`, `balanceFactor`, `logLevel`, `peerCheckInterval`, `peerCheckTimeout`, `peerFailureThreshold`, `peerSnapshotTimeout`, `tokenSecret`, `staticTargets`, `probeJobs`, `observers`, `selfMetrics`, `extraVolumes`, `extraVolumeMounts`, `networkPolicy`, `pdb`, `podLabels`, `podAnnotations`, `terminationGracePeriodSeconds`, `preStop`, `priorityClassName`, `nodeSelector`, `tolerations`, `affinity`, `topologySpreadConstraints`, `serviceMonitor`, `scrapeConfig`, `rbac`, `serviceAccount`; see [Target allocator](#target-allocator). |
 | `monitors` | array | `[]` | `ServiceMonitor` and `PodMonitor` resources, one per entry: `name` a unique DNS-1123 label other than `self` and `static-targets`, `interval` and `scrapeTimeout` Prometheus durations with the timeout no longer than the interval, `port` (`http` by default), a port's name and never its number, and `namespaceSelector` for where the targets are, `params` without `collector` or `target`, `auth` with a `type` and `secretName` when enabled; see [Configure Prometheus](#4-configure-prometheus) and [Monitor authentication](#monitor-authentication). |
 | `probes` | array | `[]` | Prometheus Operator `Probe` resources, one per entry, whose prober is the exporter's Service at `/probe`: `name` a unique DNS-1123 label, `collector` (required, and one `config.data` defines), `targets` (URLs) or `ingress` (`selector`, `namespaceSelector`) but not both, `targetLabels` (with `targets` only), `interval` and `scrapeTimeout`, `jobName`, `labels`, `annotations`, `relabelings`, `metricRelabelings`, `params` without `collector` or `target`, and `auth` as a monitor's; see [Uptime probes](#uptime-probes). |
 | `selfMetrics` | object | enabled | The monitor for the exporter's own endpoint, `type` `service` or `pod`, and its path; see [Configure Prometheus](#4-configure-prometheus). |

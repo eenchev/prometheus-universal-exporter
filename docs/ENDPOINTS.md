@@ -8,17 +8,17 @@ the [command-line flags](FLAGS.md).
 | --- | --- |
 | `/` | A landing page: the build, tiles of the collectors, the static targets with how many of them failed their last scrape, the OTLP export while it is on and whether it is failing, and the configuration, each linking where it leads, when the last reload put something in force and [what it changed](RUNNING.md#what-a-reload-changed), as a table, or that the last reload was refused, when, and of which file, while what was in force before it still is, and, when the static target file discovers targets, a tile of the targets they make with how many sources and rules there are and whether any were left out, and a banner naming the failing sources, and, read-only, which [groups of the self-metrics](SELF-METRICS.md#groups) are published, each on or off as `web.self_metrics.groups` sets it or by its default (in allocator mode without the `discovery` integration, which it then does not publish, since the Target Allocator asks the discovery sources; on its own without the `allocator` integration), and whether the OTLP export sends them too. |
 | `/endpoints` | What each endpoint does, linked from the side menu under *Help*. |
-| `/collectors` | The list of the collectors and, for the one chosen (`?collector=<name>`), a form that probes a target through it, taking its request parameters, forwarded headers and, when it forwards `Authorization`, a target credential. See [Probing from the browser](AUTHENTICATION.md#probing-from-the-browser). With `--web.debug` it also runs a collector, configured or written there in the playground (`?playground=1`), and shows each stage of its trip and the series it gives, on a pasted response or, at `full`, a fetched target. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
-| `/debug/run` | With `--web.debug`: where the Collectors page posts each run, `POST` with a JSON body and `X-Debug-Run`, answered with the run's stages, series and report as JSON; any other method is answered `405`. See [Debugging collectors](DEBUGGING.md#debugging-collectors). |
-| `/debug/decode` | With `--web.debug`: where the Collectors page posts a pasted body to pick values from, `POST` with a JSON body and `X-Debug-Run`, answered with what the collector's decoder reads in it as JSON; any other method is answered `405`. It makes no request to a target. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
-| `/debug/series` | With `--web.debug`: the further series of a Collectors page's run whose series are more than its answer carries, `GET` with `?id=<id>&from=<byte>` and `X-Debug-Run`, a page at a time as JSON, for 10 minutes after the run. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
-| `/debug/otlp` | With `--web.debug`: the OTLP endpoint test's page, linked from the sidebar under *OTLP* while `otlp.enabled` has an endpoint, with a button for each signal `otlp` exports; the test itself needs `--web.debug=full`. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
-| `/debug/otlp-test` | With `--web.debug=full` and `otlp.enabled`: the endpoint test of `/debug/otlp`, `POST` with a JSON body and `X-Debug-Run`: one empty export sent to the configured OTLP endpoint, answered with what it answered as JSON. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
-| `/debug/collector` | With `--web.debug`: a configured collector as the Collectors page shows it, `?name=<name>`, with `GET`: its YAML as its file writes it, credentials and file paths withheld, and at `full` the static targets scraped through it, as JSON. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
-| `/probe` | Scrape a target through a collector. Takes `target` and `collector`, with `GET` or `HEAD`; any other method is answered `405`. With `--web.debug=full`, `&debug=true` answers with a report of the trip instead; see [Debug probes](DEBUGGING.md#debug-probes). A failed probe is answered its stage and its error without what the target answered; see [What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told). A collector with `report_failures` answers it `200` with `http_exporter_probe_success 0` and the stage instead; see [Reporting failed probes as metrics](FAILURES.md#reporting-failed-probes-as-metrics). |
+| `/collectors` | The list of the collectors and, for the one chosen (`?collector=<name>`), a form that probes a target through it, taking its request parameters, forwarded headers and, when it forwards `Authorization`, a target credential. See [Probing from the browser](AUTHENTICATION.md#probing-from-the-browser). With `web.ui.debug` it also runs a collector, configured or written there in the playground (`?playground=1`), and shows each stage of its trip and the series it gives, on a pasted response or, at `full`, a fetched target. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
+| `/debug/run` | With `web.ui.debug`: where the Collectors page posts each run, `POST` with a JSON body and `X-Debug-Run`, answered with the run's stages, series and report as JSON; any other method is answered `405`. See [Debugging collectors](DEBUGGING.md#debugging-collectors). |
+| `/debug/decode` | With `web.ui.debug`: where the Collectors page posts a pasted body to pick values from, `POST` with a JSON body and `X-Debug-Run`, answered with what the collector's decoder reads in it as JSON; any other method is answered `405`. It makes no request to a target. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
+| `/debug/series` | With `web.ui.debug`: the further series of a Collectors page's run whose series are more than its answer carries, `GET` with `?id=<id>&from=<byte>` and `X-Debug-Run`, a page at a time as JSON, for 10 minutes after the run. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
+| `/debug/otlp` | With `web.ui.debug`: the OTLP endpoint test's page, linked from the sidebar under *OTLP* while `otlp.enabled` has an endpoint, with a button for each signal `otlp` exports; the test itself needs `web.ui.debug: full`. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
+| `/debug/otlp-test` | With `web.ui.debug: full` and `otlp.enabled`: the endpoint test of `/debug/otlp`, `POST` with a JSON body and `X-Debug-Run`: one empty export sent to the configured OTLP endpoint, answered with what it answered as JSON. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
+| `/debug/collector` | With `web.ui.debug`: a configured collector as the Collectors page shows it, `?name=<name>`, with `GET`: its YAML as its file writes it, credentials and file paths withheld, and at `full` the static targets scraped through it, as JSON. See [Debugging on the Collectors page](DEBUGGING.md#debugging-on-the-collectors-page). |
+| `/probe` | Scrape a target through a collector. Takes `target` and `collector`, with `GET` or `HEAD`; any other method is answered `405`. With `web.ui.debug: full`, `&debug=true` answers with a report of the trip instead; see [Debug probes](DEBUGGING.md#debug-probes). A failed probe is answered its stage and its error without what the target answered; see [What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told). A collector with `report_failures` answers it `200` with `http_exporter_probe_success 0` and the stage instead; see [Reporting failed probes as metrics](FAILURES.md#reporting-failed-probes-as-metrics). |
 | `/self-metrics` | The exporter's own metrics, at `--web.self-metrics-path`, with `GET` or `HEAD`; any other method is answered `405`. See [Self-metrics](SELF-METRICS.md). |
-| `/static-targets` | The latest results of the [static targets](STATIC-TARGETS.md), at `--web.static-targets-path`. `?targets=a,b` serves only the targets named; with `--web.debug=full`, `?debug=<name>` [reports one scrape](STATIC-TARGETS.md#debugging-a-static-target). |
-| `/static-targets/status` | The status page: each static target's last scrape — when, how long, its result (success, partial, failed, stale result served, skipped by backoff, not yet scraped), the last error and whether it is backing off — the recent probes of each collector and target, the discovery sources and rules, and how the OTLP export is going, as an HTML page that refreshes itself every `?refresh=` interval or `--web.status-refresh`, or as JSON with `?format=json`, with `GET` or `HEAD`; `?format=fragment` is the page's content section alone. Always the static targets path followed by `/status`; served with or without static targets. See [Status page](#status-page). |
+| `/static-targets` | The latest results of the [static targets](STATIC-TARGETS.md), at `--web.static-targets-path`. `?targets=a,b` serves only the targets named; with `web.ui.debug: full`, `?debug=<name>` [reports one scrape](STATIC-TARGETS.md#debugging-a-static-target). |
+| `/static-targets/status` | The status page: each static target's last scrape — when, how long, its result (success, partial, failed, stale result served, skipped by backoff, not yet scraped), the last error and whether it is backing off — the recent probes of each collector and target, the discovery sources and rules, and how the OTLP export is going, as an HTML page that refreshes itself every `?refresh=` interval or `web.ui.status_refresh`, or as JSON with `?format=json`, with `GET` or `HEAD`; `?format=fragment` is the page's content section alone. Always the static targets path followed by `/status`; served with or without static targets. See [Status page](#status-page). |
 | `/-/reload` | `POST` or `PUT` reloads the configuration, with `--web.enable-lifecycle`, as either does Prometheus's own; any other method is answered `405`. See [Reloading on demand](RUNNING.md#reloading-on-demand). |
 | `/health`, `/ready` | Kubernetes probes, and the exporter's own [`--healthcheck`](RUNNING.md#health-checks) for a container health check. `/ready` is `503` while OTLP exports keep failing (when `otlp.unready_after_failures` asks for it), the exporter is shutting down, or in allocator mode before the first bundle, not after a rejected reload; see [Readiness](RUNNING.md#readiness). Never authenticated. |
 
@@ -43,7 +43,7 @@ The HTML pages (`/`, `/collectors`, `/debug/otlp` and the status page) share one
 the landing page, a chip for each page, *Overview*, *Status* and
 *Collectors*, with the current one marked, and the theme button. A side menu, below the bar,
 has the endpoints (the static targets, the status as JSON, the self-metrics,
-`/health` and `/ready`), with `--web.debug` and OTLP export enabled an *OTLP*
+`/health` and `/ready`), with `web.ui.debug` and OTLP export enabled an *OTLP*
 group with the endpoint test's page, *Insights* with the
 [pages of chained collectors and Google Cloud](#status-page) while the
 configuration has such collectors, and *Help*: the documentation and the
@@ -128,6 +128,67 @@ Without Basic Auth, the same endpoints also answer `403` to a request whose
 point at the exporter, unless `--web.allowed-hosts` lists it; an IP address,
 `localhost`, a name of one label and names under `svc`, `local`, `internal`
 and the other private suffixes pass.
+
+## Switching the pages on and off
+
+Everything about the web pages is set by `web.ui` in the configuration, not
+by flags, so that a [reload](RUNNING.md#watching-the-configuration) switches
+them in a running exporter:
+
+```yaml
+web:
+  ui:
+    enabled: true                       # false: no pages and no debugging
+    debug: off                          # off, edit, full or dangerous
+    debug_until: 2027-01-02T18:00:00Z   # debugging ends then by itself
+    status_refresh: off                 # off, or 30s to 24h
+    show_gone: 1h                       # the allocator's diagram, 0 to 24h
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Whether the pages are served. With `false` each page, and everything under `/debug/`, answers `404`, and debugging is off whatever `debug` says. |
+| `debug` | `off` | How far collectors can be debugged: `off`, `edit`, `full` or `dangerous` ([Debugging collectors](DEBUGGING.md#debugging-collectors)). |
+| `debug_until` | none | A time, as `2027-01-02T18:00:00Z`, at which debugging goes off without a reload. The pages stay. A time that has passed is no error. |
+| `status_refresh` | `off` | How often the status page, and the allocator's pages, [refresh themselves](#refreshing) when their URL does not say: `off`, or a duration in whole seconds from `30s` to `24h`. |
+| `show_gone` | `1h` | How long the diagram of the [allocator's status page](ALLOCATOR.md#status-page) goes on drawing an exporter or an allocator instance that has gone, at most `24h`; `0` drops it at once. |
+
+`/probe`, the self-metrics, the static targets, `/health`, `/ready` and
+`/-/reload` are no pages and are served throughout.
+
+**A change of `web.ui` alone touches nothing else.** The pages read their
+settings from the configuration in force at every request, and what the
+reload leaves as it was goes on: scrapes and probes in flight, the static
+targets' schedule and last results, cached answers, kept connections, tokens
+of logins, the self-metrics' counts and the OTLP export. The pages collect
+nothing while they are off that they would not have when they are on: switched
+on, they show the recent probes from before. The reload is logged with
+`"changes":"settings changed: web.ui"`, and a line `web pages and debugging`
+says what is in force since.
+
+**`dangerous` is the exception.** It lets whoever opens the page run code on
+the server, so it takes effect only in an exporter that starts with it. Set
+by a reload it gives `full`, with a warning in the log
+([Dangerous debug mode](DEBUGGING.md#dangerous-debug-mode)).
+
+To have the pages in production only while you need them, run with
+`enabled: false` and change the file when you do:
+
+- **On a host**, edit the file and send `SIGHUP`, or run with
+  `--config.watch-interval`.
+- **With the Helm chart**, set `server.configWatchInterval`, such as `60s`,
+  once; that first change rolls the pods. From then on a change of `web.ui`
+  alone in `config.data` rolls none of them: they reload it within the
+  interval and the minute or so that the kubelet takes to update the file.
+  Without the watch a change rolls the pods, as any other does.
+- **With the [target allocator](ALLOCATOR.md)**, change the configuration that
+  the allocator serves. It switches its own pages at its next read of the
+  files (`--config.watch-interval`, `1m`) and the exporters get the change
+  with their bundle. No target moves.
+
+`--web.allowed-hosts` stays a flag. It is a guard of every endpoint against
+[DNS rebinding](AUTHENTICATION.md#dns-rebinding), `/probe` included, and not a
+setting of the pages.
 
 ## Status page
 
@@ -232,11 +293,11 @@ The page refreshes as a Grafana dashboard does.
 
 The interval chosen is kept in the page's URL, `?refresh=30s`, so a bookmark
 or a shared link opens the page with it. A URL without one takes
-`--web.status-refresh`, which is off by default. `?refresh=` takes `off` or a
+`web.ui.status_refresh`, which is off by default. `?refresh=` takes `off` or a
 duration in whole seconds from `30s` to `24h`, such as `90s`, which the
 selector then lists in its place among the others. A shorter one, such as
 an old link's `?refresh=5s`, refreshes every `30s`. Any other value is
-ignored and the flag's interval applies, so a mistyped link still shows the
+ignored and the configured interval applies, so a mistyped link still shows the
 page.
 
 The page is not refreshed while its tab is hidden; back in view, it is
@@ -281,7 +342,7 @@ request of its own, a tenant or a path.
 Each collector and target has a row, the failing ones first, then in order of
 collector, target and parameters:
 
-- the collector, target and parameters. With `--web.debug=full`, a *debug*
+- the collector, target and parameters. With `web.ui.debug: full`, a *debug*
   link beside the collector sends the probe again with `&debug=true` and
   shows its [debug report](DEBUGGING.md#debug-probes), when the row
   shows the probe as it was sent. A row whose target had a credential
@@ -314,7 +375,7 @@ collector, target and parameters:
   what is for the operator alone, such as what an [`sshexec`](SSHEXEC.md)
   command wrote to stderr
   ([What a failed probe's caller is told](FAILURES.md#what-a-failed-probes-caller-is-told)),
-  unless `--web.debug` is `full`: the page is read by whoever may call
+  unless `web.ui.debug` is `full`: the page is read by whoever may call
   `/probe`. A probe that panicked shows `the scrape panicked; the exporter's
   log has the panic`, the text that it was answered with; the panic's own
   text is only in the log.

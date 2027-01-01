@@ -35,6 +35,9 @@ defaults:
 # scrape-time histograms and the Python workers on, beside the groups on by
 # default. The Overview page shows them.
 web:
+  ui:
+    debug: full
+    status_refresh: 30s
   self_metrics:
     groups:
       details: true

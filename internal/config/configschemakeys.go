@@ -57,6 +57,7 @@ var schemaKeyDescriptions = map[string]string{ //nolint:gosec // G101: descripti
 	"transform.rename":               "prometheus: metrics given another name, each by its name in the answer.",
 	"transform.rename_labels":        "Labels of every metric given another name, each by the name it has.",
 	"web":                            "The exporter's own endpoints: who may read them, and what it says of itself.",
+	"web.ui":                         "The web pages of the exporter, and of the target allocator that serves this configuration. A reload applies every key at once and touches nothing else. See docs/ENDPOINTS.md#switching-the-pages-on-and-off.",
 	"web.self_metrics":               "Which of the exporter's own metrics are published, and how. See docs/SELF-METRICS.md.",
 }
 

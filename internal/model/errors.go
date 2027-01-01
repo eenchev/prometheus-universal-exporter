@@ -108,7 +108,7 @@ func JoinProblems(errs ...error) error {
 // of the answer (QuotedValue) withheld. What an error marked as the
 // operator's (WithOperatorDetail) holds is replaced by what the caller may
 // be told of it. The log shows the whole text, and so do the debug report
-// and, with --web.debug=full, the status page.
+// and, with web.ui.debug: full, the status page.
 
 // WithheldMark is what a caller is shown in place of a value of the answer
 // that a failure quotes.

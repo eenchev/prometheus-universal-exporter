@@ -20,7 +20,7 @@ import (
 // So the copy leaves them out. Each line is replaced by a comment that says
 // what was dropped and why. A mapping left empty (tls: with only its
 // ca_file) is dropped with it, so that the copy loads. With
-// --web.debug=dangerous the playground may read files and keeps a login,
+// web.ui.debug: dangerous the playground may read files and keeps a login,
 // but the paths are still withheld: they are dropped anyway, and the comment
 // says to write the path in. Python is kept: dropping a script would leave a
 // collector that does not load, and the refusal says what to do. The note
@@ -143,7 +143,7 @@ func (d *copyDrops) dropValueMaps(list *yaml.Node, of string) {
 				continue
 			}
 			d.valueMaps = append(d.valueMaps, name)
-			why := "value_map_file dropped: the playground reads no file of the server's; write its entries in value_map (--web.debug=dangerous lets it)"
+			why := "value_map_file dropped: the playground reads no file of the server's; write its entries in value_map (web.ui.debug: dangerous lets it)"
 			if d.dangerous {
 				why = d.why("value_map_file", "value_map_file")
 			}
@@ -184,11 +184,11 @@ func (d *copyDrops) refused(path, key string) bool {
 func (d *copyDrops) why(path, written string) string {
 	switch {
 	case path == "login":
-		return written + " dropped: a login reads its secrets from the server's files, which the playground reads none of (--web.debug=dangerous lets it)"
+		return written + " dropped: a login reads its secrets from the server's files, which the playground reads none of (web.ui.debug: dangerous lets it)"
 	case d.dangerous:
 		return written + " dropped: the page does not show the path it names; write it here"
 	}
-	return written + " dropped: the playground reads no file of the server's (--web.debug=dangerous lets it)"
+	return written + " dropped: the playground reads no file of the server's (web.ui.debug: dangerous lets it)"
 }
 
 // dropIn removes the refused keys from the mapping n, at path under request

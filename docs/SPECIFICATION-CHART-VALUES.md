@@ -69,10 +69,8 @@ values schema:
 | `server.shutdownTimeout` | `--web.shutdown-timeout`, whole hours, minutes and seconds such as `30s` or `1m30s`, positive |
 | `server.shutdownDelay` | `--web.shutdown-delay`, whole hours, minutes and seconds such as `5s`, `0s` allowed; empty, the default, renders `5s`, or with the allocator the longest of `5s`, `allocator.scrapeConfig.refreshInterval` plus 10 seconds while a probe job's ScrapeConfig is rendered, and `staticTargets.monitor.interval` plus 15 seconds while the static targets monitor of the allocator's static targets is a PodMonitor, at most `60s`; either interval empty counts as `1m`, and a part of a second as one |
 | `server.enableLifecycle` | `--web.enable-lifecycle`, rendered only when `true`; default `false` |
-| `server.debug` | `--web.debug=<level>`, rendered only for `edit`, `full` or `dangerous`; empty, the default, `off` and `false`, which an unquoted `off` is to YAML, render no flag, and any other value MUST fail rendering, by the schema's enum and in the template. At `dangerous` the install notes MUST warn that the playground runs Python, reads the pod's files and makes its own requests, and that it is never for a shared deployment |
 | `server.gzipLevel` | `--web.gzip-level=<level>`, a whole number from 0 to 9, as a number or as a string; empty, the default, renders no flag, `0` MUST render, and any other value MUST fail rendering, by the schema and in the template |
 | `server.allocatorCapacity` | `--allocator.capacity=<capacity>`, rendered only with `allocator.enabled`: a number from `0.1` to `100` with at most three decimals, as a number or as a string; empty, the default, renders no flag, set without `allocator.enabled` MUST fail rendering naming both, and any other value MUST fail rendering, in the template whether or not the schema is checked |
-| `server.statusRefresh` | `--web.status-refresh=<interval>`, `off` or whole hours, minutes and seconds from `30s` to `24h`, `false`, which an unquoted `off` is to YAML, being `off`; empty, the default, renders no flag, and any other value MUST fail rendering, in the template whether or not the schema is checked |
 | `server.allowedHosts` | `--web.allowed-hosts=<names>`, the list's entries and, with `ingress.enabled`, each `ingress.hosts` entry's `host`, each once, comma-separated; with neither, no flag MUST be rendered, and an entry that is no host name or `*.` glob of one MUST fail the schema |
 | `server.configWatchInterval` | `--config.watch-interval=<interval>`: a Go duration from `0` to `24h`, `0` also as a number; empty, the default, renders no flag, and any other value MUST fail rendering, in the template whether or not the schema is checked |
 | `server.expandEnv` | `--config.expand-env` |
@@ -372,8 +370,7 @@ bounds, or rendering MUST fail), each taken as written when it is not
 `null`, so that a `0` written as a number, the one number a duration
 takes, is the text `0` and not taken for empty, and a duration longer than
 any Go duration holds fails rendering rather than the allocator's start,
-`--web.show-gone` from `allocator.showGone` unless it is empty (a Go duration
-from zero to `24h`, the allocator's bound, or rendering MUST fail), and
+and
 `--members.max` from `allocator.maxMembers`, 1000 by default, a
 whole number from 1 to 2147483647, and `--allocation.balance-factor` from
 `allocator.balanceFactor` unless it is empty or `null`, the default, which
@@ -555,7 +552,9 @@ MUST stay a `Deployment` behind its Service, scaled by the
 HorizontalPodAutoscaler or ScaledObject of `autoscaling`, and the chart MUST NOT
 render a second Service over its pods. The exporter pods' checksum annotation
 MUST leave the configuration out in allocator mode, since a change reaches
-them from the allocator without a restart. With `networkPolicy.egress` rules,
+them from the allocator without a restart. The allocator pods' MUST change with
+the configuration, but not for `web.ui` alone unless
+`allocator.configWatchInterval` is zero (§ 33.3). With `networkPolicy.egress` rules,
 the exporter's NetworkPolicy MUST also admit egress to the allocator's pods on
 port 9116.
 

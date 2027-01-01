@@ -800,9 +800,9 @@ caller went away and the trip answered the others.
 
 | Family | Type | Meaning |
 | --- | --- | --- |
-| `http_exporter_debug_runs_total` | counter | Runs of the [debugging](DEBUGGING.md#debugging-collectors) engine, by `kind` — `probe` for `/probe?...&debug=true`, `static` for `/static-targets?debug=<name>`, `page` for the [Collectors page](DEBUGGING.md#debugging-on-the-collectors-page) — and `result`: `success` (the trip went through whole), `failure` (it ran, or was taken and could not run — a trip slot or the page's 4 runs taken — and did not go through whole: a stage failed or carried on) or `invalid` (it was refused before it ran: a wrong parameter, collector, target name or run, or a source the level does not allow). Present only with `--web.debug` at `edit` or `full`, with the kinds the level serves: `page` alone at `edit`, all three at `full`. |
+| `http_exporter_debug_runs_total` | counter | Runs of the [debugging](DEBUGGING.md#debugging-collectors) engine, by `kind` — `probe` for `/probe?...&debug=true`, `static` for `/static-targets?debug=<name>`, `page` for the [Collectors page](DEBUGGING.md#debugging-on-the-collectors-page) — and `result`: `success` (the trip went through whole), `failure` (it ran, or was taken and could not run — a trip slot or the page's 4 runs taken — and did not go through whole: a stage failed or carried on) or `invalid` (it was refused before it ran: a wrong parameter, collector, target name or run, or a source the level does not allow). Present only with `web.ui.debug` at `edit` or `full`, with the kinds the level serves: `page` alone at `edit`, all three at `full`. |
 
-A debug probe that `--web.debug` does not allow, or whose `debug` value is not
+A debug probe that `web.ui.debug` does not allow, or whose `debug` value is not
 a boolean, is not counted: it is no run. A run counts in nothing else here,
 in no collector's families, but for the [Python worker
 series](#python-workers) of a configured collector's script. A run that

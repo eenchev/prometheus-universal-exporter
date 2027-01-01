@@ -376,6 +376,18 @@ Preferred behavior:
 - If the exporter supports live configuration reload, mount the ConfigMap and configure the exporter to reload it.
 - Otherwise, use a checksum annotation on the Deployment pod template so a ConfigMap change triggers a rollout.
 
+The checksum MUST leave `web.ui` of `config.yaml` out for pods that watch the
+file (`server.configWatchInterval`, or the allocator's own watch), so that
+switching the web pages restarts no pod. Any other change, and any
+change at all for pods that do not watch it, MUST change the checksum, except
+one of a comment or of the layout of `config.yaml` alone for pods that watch
+it.
+
+The chart MUST have no value for a setting of `web.ui`, and the install notes
+MUST warn while `web.ui.debug` of `config.yaml` is `dangerous` that the
+playground runs Python, reads the pod's files and makes its own requests, and
+that it is never for a shared deployment.
+
 The implementation MUST document which behavior is used.
 
 ### 33.4 Service

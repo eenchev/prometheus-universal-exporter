@@ -30,7 +30,7 @@ import (
 // page's runs (debugpage.go) are the same trip, made by the same function
 // (runDebug), and answered as JSON.
 //
-// It shows a target's response, so it answers only with --web.debug=full and
+// It shows a target's response, so it answers only with web.ui.debug: full and
 // is otherwise refused with 403 (debuglevel.go). The target policy, the trip
 // limits and web.basic_auth apply as to any probe. A debug probe always goes
 // to the target, alone, and leaves nothing behind. It:
@@ -623,7 +623,7 @@ func (s *Server) debugTrip(ctx context.Context, trace *probeTrace, p debugProbe)
 		revalidateKey: p.staleKey,
 	}
 	// An edited collector does not belong to the configuration whose workers
-	// would count it. The Python it runs with --web.debug=dangerous counts only
+	// would count it. The Python it runs with web.ui.debug: dangerous counts only
 	// for the pool as a whole, under no collector. Its worker is stopped once
 	// it has run, leaving none idle.
 	if !p.edited {

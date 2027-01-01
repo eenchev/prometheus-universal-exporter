@@ -376,7 +376,7 @@ it, as it is, or as a form, a URL, JSON or HTML writes it, whatever name the bod
 gives it, a secret that holds another masked whole; a value `fields` or `values` writes MUST stay. For `oauth2` it
 MUST say the error code and
 description RFC 6749 has the server send. The start of the body, the error
-code and the description MUST be in the log, and with `--web.debug=full` in
+code and the description MUST be in the log, and with `web.ui.debug: full` in
 a debug probe's report and on the status page, alone: the `502` a probe is
 answered MUST say the status, for `oauth2` the error code only when it is
 one RFC 6749 § 5.2 registers (`invalid_request`, `invalid_client`,

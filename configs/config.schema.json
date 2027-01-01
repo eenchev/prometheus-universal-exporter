@@ -11088,7 +11088,7 @@
                       "type": "boolean"
                     },
                     "debug": {
-                      "description": "The runs of the debugging engine, with --web.debug on. Defaults to true.",
+                      "description": "The runs of the debugging engine, with web.ui.debug on. Defaults to true.",
                       "type": "boolean"
                     },
                     "discovery": {
@@ -11175,6 +11175,48 @@
             "native_histograms": {
               "description": "Answer a scraper that asks for Prometheus's protobuf format with it, the exporter's own duration histograms carrying native (exponential) buckets beside their classic ones. Defaults to true; the text formats are unchanged either way. See docs/SELF-METRICS.md#native-histograms.",
               "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "ui": {
+          "additionalProperties": false,
+          "description": "The web pages of the exporter, and of the target allocator that serves this configuration. A reload applies every key at once and touches nothing else. See docs/ENDPOINTS.md#switching-the-pages-on-and-off.",
+          "properties": {
+            "debug": {
+              "description": "How far collectors can be debugged. off, the default; edit adds tools to the Collectors page that run a collector on a pasted response, nothing fetched; full adds fetching a target or scraping a static target there, /probe?debug=true and /static-targets?debug=\u003cname\u003e, which show what the target answered; dangerous lets the page's playground run Python, read the server's files and make its own requests, never for a shared deployment, and takes effect only in an exporter that started with it: a reload that sets it gives full. See docs/DEBUGGING.md#debugging-collectors.",
+              "enum": [
+                "off",
+                "edit",
+                "full",
+                "dangerous",
+                ""
+              ],
+              "type": "string"
+            },
+            "debug_until": {
+              "description": "When debug turns itself off, with its time zone, such as 2027-01-02T18:00:00Z. Left out, debug stays as it is set.",
+              "pattern": "^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.,][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$",
+              "type": "string"
+            },
+            "enabled": {
+              "description": "Serve the web pages. Defaults to true. false answers every page 404 and turns debug off with them; /probe, the metrics, the static targets, /health, /ready and /-/reload are served either way, and so are the allocator's API and /metrics.",
+              "type": "boolean"
+            },
+            "show_gone": {
+              "description": "How long the diagram of the target allocator's status page goes on drawing an exporter or an allocator instance that stopped, in grey, or that stopped answering, in red, from 0 to 24h; 0 drops it at once. Defaults to 1h. The exporter does not read it.",
+              "maximum": 0,
+              "minimum": 0,
+              "pattern": "^(\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)|-(0|((0+(\\.0*)?|\\.0+)(ns|us|µs|μs|ms|s|m|h))+))$",
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "status_refresh": {
+              "description": "The auto-refresh of the status pages when their URL gives none with ?refresh=: off, the default, or whole seconds from 30s to 24h, such as 30s or 5m.",
+              "pattern": "^$|^off$|^\\+?([0-9]+(\\.[0-9]+)?(ns|us|µs|μs|ms|s|m|h))+$",
+              "type": "string"
             }
           },
           "type": "object"

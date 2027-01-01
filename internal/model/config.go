@@ -75,6 +75,7 @@ type Config struct {
 type WebConfig struct {
 	BasicAuth   *ExporterBasicAuth `yaml:"basic_auth"`
 	SelfMetrics SelfMetricsConfig  `yaml:"self_metrics"`
+	UI          UIConfig           `yaml:"ui"`
 }
 
 // SelfMetricsConfig controls how much the exporter reports about itself.

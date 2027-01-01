@@ -46,7 +46,7 @@ func TestTheLandingPageLinksTheEndpointsAndTheCollectorsPage(t *testing.T) {
 		`<a href="endpoints" aria-current="page">Endpoints</a>`,
 	)
 	if strings.Contains(endpoints, "/-/reload") || strings.Contains(endpoints, `href="debug"`) {
-		t.Error("the endpoints page offers /-/reload without --web.enable-lifecycle, or /debug with --web.debug off")
+		t.Error("the endpoints page offers /-/reload without --web.enable-lifecycle, or /debug with web.ui.debug off")
 	}
 	for _, p := range []string{page, endpoints} {
 		if strings.Contains(p, `<a class="btn" href="`+landingDocs+`">Documentation</a>`) {
@@ -352,7 +352,7 @@ func TestThePagesWorkUnderAPathPrefix(t *testing.T) {
 func TestTheCollectorsPageHasTheToolsOfEachDebugLevel(t *testing.T) {
 	server := landingServer(t, weatherConfig())
 	page := getPage(t, server, "/collectors?collector=weather")
-	requireContains(t, page, `<h2>Probe</h2>`, `<div data-mode="fetch">`, "With <code>--web.debug=edit</code> this page also shows")
+	requireContains(t, page, `<h2>Probe</h2>`, `<div data-mode="fetch">`, "With <code>web.ui.debug: edit</code> this page also shows")
 	server.SetDebug(DebugEdit)
 	page = getPage(t, server, "/collectors?collector=weather")
 	requireContains(t, page, `id="collector-panel"`, `value="paste">`, `id="mode-fetch" checked>`, `id="run" hidden>Debug</button>`, "full =  false ;")

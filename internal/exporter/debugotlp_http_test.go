@@ -774,7 +774,7 @@ func TestTheOTLPEndpointTestOfTheLogsEndpoint(t *testing.T) {
 func TestTheOTLPEndpointTestIsGuarded(t *testing.T) {
 	endpoint, requests := testutil.CountedTarget(t, http.StatusOK, "", "")
 	server := otlpDebugServer(t, endpoint.URL+"/v1/metrics", nil)
-	if answer := postOTLPTest(t, server, "metrics", http.StatusForbidden); !strings.Contains(answer.Error, "--web.debug=full") {
+	if answer := postOTLPTest(t, server, "metrics", http.StatusForbidden); !strings.Contains(answer.Error, "web.ui.debug: full") {
 		t.Errorf("at edit: %+v", answer)
 	}
 	server.SetDebug(DebugFull)

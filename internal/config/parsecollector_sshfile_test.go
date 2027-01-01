@@ -9,7 +9,7 @@ import (
 
 // A collector read for the Collectors page is not asked for the files only a
 // request needs, its request block being inert; read WithRequestMade, as
-// the playground is with --web.debug=dangerous when it makes its own
+// the playground is with web.ui.debug: dangerous when it makes its own
 // request, it is asked for them as a load asks.
 func TestParseCollectorAsksForTheRequestsFilesWhenItIsMade(t *testing.T) {
 	doc := []byte("name: logs\nrequest:\n  type: sshfile\n  root: /var/log\n  username: me\n  password_file: /run/secrets/ssh\ntransform:\n  type: prometheus\n")

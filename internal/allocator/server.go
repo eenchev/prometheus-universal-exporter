@@ -55,9 +55,9 @@ func (a *Allocator) handler(token func() (string, error)) http.Handler {
 	api.HandleFunc("GET "+PeerPath, a.servePeer)
 	api.HandleFunc("POST "+VotePath, a.serveVote)
 	api.HandleFunc("GET "+SnapshotPath, a.serveSnapshot)
-	api.HandleFunc("GET /{$}", a.serveStatusPage)
+	api.HandleFunc("GET /{$}", a.uiPage(a.serveStatusPage))
 	api.HandleFunc("GET "+StatusPath, a.serveStatus)
-	api.HandleFunc("GET "+EndpointsPath, a.serveEndpointsPage)
+	api.HandleFunc("GET "+EndpointsPath, a.uiPage(a.serveEndpointsPage))
 	mux := http.NewServeMux()
 	guarded := http.Handler(api)
 	if token == nil && a.allowedHosts != nil {

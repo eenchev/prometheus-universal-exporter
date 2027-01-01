@@ -194,12 +194,12 @@ func TestAReloadNamesTheSettingsItChanged(t *testing.T) {
 	all := otlp + "  interval: 7s\ndenied_targets: [10.0.0.1]\n" +
 		"rate_limits:\n  - {name: api, hosts: [api.example], rate_limit: {requests_per_second: 5}}\n" +
 		"secret_stores:\n  - {name: v, type: vault, address: \"https://vault.example\", auth: {method: token}}\n" +
-		"web:\n  self_metrics:\n    created_timestamps: true\n"
+		"web:\n  self_metrics:\n    created_timestamps: true\n  ui: {enabled: false}\n"
 	// denied_targets are every collector's too, and the interval every
 	// target's that sets none.
 	moved := "static targets changed: t1; static target settings changed: concurrency, interval"
 	reload(all, "concurrency: 3\n"+strings.Replace(document, "interval: 1m", "interval: 2m", 1),
-		"collectors changed: a; settings changed: denied_targets, otlp, rate_limits, secret_stores, web",
+		"collectors changed: a; settings changed: denied_targets, otlp, rate_limits, secret_stores, web.self_metrics, web.ui",
 		moved)
 	reload(all, document, "no changes", moved)
 }

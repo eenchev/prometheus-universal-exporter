@@ -14,7 +14,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/testutil"
 )
 
-// With --web.debug=dangerous a localfile playground probed with no
+// With web.ui.debug: dangerous a localfile playground probed with no
 // request_from reads the file its request names, under the root it names,
 // as a configured localfile collector's probe reads it; without the flag it
 // is told it makes no request of its own, and reads nothing.

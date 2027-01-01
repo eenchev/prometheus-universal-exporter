@@ -483,7 +483,7 @@ func TestTheRecentProbesWithholdAURLsUserinfo(t *testing.T) {
 		for _, level := range []DebugLevel{DebugOff, DebugFull} {
 			server.SetDebug(level)
 			if shown := server.shownStatusError(err); strings.Contains(shown, "hunter2") || strings.Contains(shown, "abc") || !strings.Contains(shown, "db.example") {
-				t.Errorf("with --web.debug=%s the error %q is shown as %q", level, err, shown)
+				t.Errorf("with web.ui.debug=%s the error %q is shown as %q", level, err, shown)
 			}
 		}
 	}
@@ -545,7 +545,7 @@ func BenchmarkNoteProbe(b *testing.B) {
 	}
 }
 
-// At --web.debug=full a recent probe that shows the probe as it was sent,
+// At web.ui.debug: full a recent probe that shows the probe as it was sent,
 // its target and parameters neither withheld, masked nor cut, links it
 // sent again with debug=true, relative to the page; one that shows less
 // than was sent has no link, nor has any below full.
@@ -588,7 +588,7 @@ func TestARecentProbeLinksItsDebugReport(t *testing.T) {
 	}
 	server.SetDebug(DebugEdit)
 	if strings.Contains(getPage(t, server, "/static-targets/status"), "debug=true") {
-		t.Error("below --web.debug=full a recent probe links its debug report")
+		t.Error("below web.ui.debug: full a recent probe links its debug report")
 	}
 }
 

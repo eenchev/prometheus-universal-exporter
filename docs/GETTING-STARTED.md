@@ -93,11 +93,11 @@ HTTP error status and a line saying what failed. A metric whose expression
 finds no value is only left out, and the rest are served; to fail the probe
 instead, see [When a metric cannot be extracted](METRICS.md#when-a-metric-cannot-be-extracted).
 
-To try expressions without restarting, start the exporter with
-`--web.debug=edit` and open <http://localhost:8080/collectors?playground=1>:
+To try expressions without restarting, put `web: {ui: {debug: edit}}` in the
+configuration, start the exporter and open <http://localhost:8080/collectors?playground=1>:
 paste an answer,
 such as the JSON above, and run the collector on it, or one you edit in the
-page, with each stage shown. `--web.debug=full` lets the page fetch the
+page, with each stage shown. `web.ui.debug: full` lets the page fetch the
 answer from a target as well. See
 [Debugging collectors](DEBUGGING.md#debugging-collectors).
 

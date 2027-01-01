@@ -28,7 +28,7 @@ import (
 	"github.com/eenchev/prometheus-universal-exporter/internal/webguard"
 )
 
-// The debug tools of the Collectors page, with --web.debug at edit or full
+// The debug tools of the Collectors page, with web.ui.debug at edit or full
 // (debuglevel.go), run one collector and show its results: the series a probe would
 // answer, the requests, the response, the stages, the log lines and the
 // whole debug report. The collector is either written on the page (the YAML
@@ -87,7 +87,7 @@ import (
 //   - ${NAME} references are left as written, since expanding them would
 //     show the server's environment.
 //
-// --web.debug=dangerous lifts the first three (debuglevel.go). The
+// web.ui.debug: dangerous lifts the first three (debuglevel.go). The
 // playground then runs Python and may name the server's files. Fetching a
 // target with no request_from then makes the request of its own request
 // block, as a configured collector's probe does. ${NAME} references stay as
@@ -300,7 +300,7 @@ type debugAnswer struct {
 	// is Report and Series one after the other.
 	ReportSeries bool   `json:"report_series,omitempty"`
 	Error        string `json:"error,omitempty"`
-	// Dangerous says the run was made with --web.debug=dangerous, whose
+	// Dangerous says the run was made with web.ui.debug: dangerous, whose
 	// playground runs Python, names the server's files and makes its own
 	// request.
 	Dangerous bool `json:"dangerous,omitempty"`
@@ -706,8 +706,8 @@ func (s *Server) debugRunHandler(w http.ResponseWriter, r *http.Request) {
 		refuse(code, "%v", err)
 		return
 	}
-	if source, _ := req.sources(); source != debugSourcePasted && s.debug < DebugFull {
-		refuse(http.StatusForbidden, "fetching a target or scraping a static target shows what the target answers, so it needs --web.debug=full (the chart's server.debug: full); at --web.debug=edit, paste a response instead")
+	if source, _ := req.sources(); source != debugSourcePasted && s.debugLevel() < DebugFull {
+		refuse(http.StatusForbidden, "fetching a target or scraping a static target shows what the target answers, so it needs web.ui.debug: full in the configuration; at edit, paste a response instead")
 		return
 	}
 	p, notes, code, err := s.prepareDebugRun(r, req)
@@ -913,7 +913,7 @@ func (s *Server) debugRunCollector(followed *followedConfig, req debugRunRequest
 	}
 	refuse, opts := refusedOnDebugPage, []config.ParseOption{config.WithDeniedTargets(followed.config.DeniedTargets)}
 	if s.playgroundUnbound() {
-		// --web.debug=dangerous: nothing is refused, and a playground that
+		// web.ui.debug: dangerous: nothing is refused, and a playground that
 		// fetches a target with no request_from makes its own request,
 		// which is checked as a load checks a request.
 		refuse = nil

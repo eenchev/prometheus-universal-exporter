@@ -43,7 +43,7 @@ import (
 // model.MaxFailureBytes. A probe's error is shown by the same rule
 // (shownStatusError), and so is a panic's, as a fixed text; the panic itself
 // is only in the log. What an error holds for the operator alone is shown
-// only with --web.debug=full. Below that, it is shown as the probe's caller
+// only with web.ui.debug: full. Below that, it is shown as the probe's caller
 // is answered.
 //
 // What is kept of each static target is one record, replaced by its next
@@ -104,7 +104,7 @@ type staticTargetStatus struct {
 	failedAt  time.Time
 	failures  int
 	// callerText is errorText as a probe's caller is answered, whatever
-	// --web.debug is: what the Target Allocator is told.
+	// web.ui.debug is: what the Target Allocator is told.
 	callerText string
 	// recent are the last recentProbesPerKey scrapes, oldest first, for
 	// the row's strip: a target that fails now and then reads apart from
@@ -174,18 +174,18 @@ func (s *Server) noteStaticStatusLocked(name string, status staticScrapeStatus) 
 // shownStatusError returns err as the status page shows it. The page is
 // readable by whoever may call /probe, behind the same Basic Auth. So what
 // an error holds for the operator alone (model.WithOperatorDetail) is shown
-// as the probe's caller is answered (model.CallerText), unless --web.debug
+// as the probe's caller is answered (model.CallerText), unless web.ui.debug
 // is full, the level that already shows those callers what a target
 // answers. The caller's text is taken before the error is bounded, because
 // bounding keeps only the error's text and would lose the mark.
 func (s *Server) shownStatusError(err error) string {
-	if err == nil || s.debug < DebugFull {
+	if err == nil || s.debugLevel() < DebugFull {
 		return callerStatusError(err)
 	}
 	return shownFailureText(boundedTripFailure(redact.URLErrors(err)).Error())
 }
 
-// callerStatusError is err as shownStatusError shows it below --web.debug
+// callerStatusError is err as shownStatusError shows it below web.ui.debug
 // full.
 func callerStatusError(err error) string {
 	if err == nil {
@@ -401,7 +401,7 @@ type staticStatusPage struct {
 	// by /status. A target's name links to the endpoint narrowed to it
 	// (?targets=), so the link holds behind a proxy that serves the
 	// exporter under a prefix, as the bar's links do. DebugLinks says
-	// --web.debug is full; then a scraped target's row also links its
+	// web.ui.debug is full; then a scraped target's row also links its
 	// debug scrape (?debug=).
 	StaticTargetsPath string `json:"-"`
 	SeriesLink        string `json:"-"`
@@ -589,7 +589,7 @@ func (s *Server) staticStatusPageFor(cfg *model.Config, targets []model.StaticTa
 		Total:             len(targets),
 		StaticTargetsPath: s.staticTargetsEndpoint(),
 		SeriesLink:        "../" + path.Base(s.staticTargetsEndpoint()),
-		DebugLinks:        s.debug >= DebugFull,
+		DebugLinks:        s.debugLevel() >= DebugFull,
 		CollectorsLink:    rootLink(s.staticTargetsStatusEndpoint()) + relativeLink(pageCollectors),
 		PerKey:            recentProbesPerKey,
 		MaxKeys:           recentProbeKeys,

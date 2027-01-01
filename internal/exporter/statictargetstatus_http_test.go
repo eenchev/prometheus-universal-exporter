@@ -514,7 +514,7 @@ func TestARemovedTargetIsForgottenWithoutAReadOfTheEndpoint(t *testing.T) {
 // A scraped target's name links to the endpoint narrowed to it,
 // ?targets=, relative to the page, which serves that target's series and
 // no other's; a target not yet scraped, which the endpoint has nothing of,
-// has no link. Under --web.debug=full the row links the target's debug
+// has no link. Under web.ui.debug: full the row links the target's debug
 // scrape too, and below it does not. The links follow
 // --web.static-targets-path.
 func TestATargetsNameLinksItsSeries(t *testing.T) {
@@ -525,7 +525,7 @@ func TestATargetsNameLinksItsSeries(t *testing.T) {
 		t.Errorf("the target not yet scraped is linked")
 	}
 	if strings.Contains(page, "?debug=") {
-		t.Errorf("below --web.debug=full the page links a debug scrape")
+		t.Errorf("below web.ui.debug: full the page links a debug scrape")
 	}
 	base, _ := url.Parse("http://exporter/static-targets/status")
 	link, _ := base.Parse("../static-targets?targets=ok")

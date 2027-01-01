@@ -7,11 +7,11 @@ which lists its parts and keeps its section numbers.
 
 ## 42.17 Debugging collectors
 
-One flag, `--web.debug`, MUST set how far collectors can be debugged: `off`,
-the default; `edit`; `full`; or `dangerous`, in any case. Any other value
-MUST be a command-line error (exit 2, before `--dry-run` or startup). There
-MUST be no other flag for any part of it. `dangerous` MUST do everything
-`full` does, and lifts what the playground is refused (below).
+One key, `web.ui.debug`, MUST set how far collectors can be debugged: `off`,
+the default; `edit`; `full`; or `dangerous`. Any other value MUST be an error
+of the configuration. There MUST be no flag and no other key for any part of
+it but `web.ui.enabled` and `web.ui.debug_until` (§ 42.17a). `dangerous` MUST
+do everything `full` does, and lifts what the playground is refused (below).
 
 - At `off`, the collectors page MUST only probe, with no debug tool and
   nothing of their script on it; `/debug/run` and every other path under
@@ -20,7 +20,7 @@ MUST be no other flag for any part of it. `dangerous` MUST do everything
   (below) on pasted responses only: no debug run may show what a target
   answers, *Probe* showing what `/probe` answers as at `off`. A debug probe, a
   debug scrape and a page's run that would fetch a target or scrape a static
-  target MUST be answered `403` naming `--web.debug=full`, without
+  target MUST be answered `403` naming `web.ui.debug: full`, without
   contacting the target.
 - At `full`, the Collectors page MUST have the debug tools with every source, and
   the exporter MUST serve debug probes and debug scrapes.
@@ -34,8 +34,8 @@ and the Collectors page as JSON with the same report beside it.
 
 `/probe` MUST accept `debug`: `true`, `1` or empty turn a probe into a debug
 probe, `false` or `0` leave it a probe, and any other value MUST be answered
-`400`. A debug probe MUST be answered `403` naming `--web.debug=full` unless
-the exporter runs with `--web.debug=full`, at `edit` too, before anything
+`400`. A debug probe MUST be answered `403` naming `web.ui.debug: full` unless
+the configuration in force has `web.ui.debug: full`, at `edit` too, before anything
 else about the probe is checked and without contacting the target. It MUST
 be authenticated like a probe (§ 42.5).
 
@@ -194,7 +194,7 @@ value kept; a URL that does not parse MUST be shown as `<redacted>`. A
 redirect's `Location` is where the next request goes, and carries what it
 does.
 
-With `--web.debug=full`, `/static-targets?debug=<name>` MUST scrape the static
+With `web.ui.debug: full`, `/static-targets?debug=<name>` MUST scrape the static
 target of that name once, as its schedule would — with its own request
 settings, headers and credentials, its interval as the budget, and waiting for
 a slot of the collector's `max_concurrent_probes` — and answer the same
@@ -350,7 +350,7 @@ top or in a mapping it holds, of any request type — `request.bearer_token_file
 a `request.tls` file, `request.known_hosts_file` — or `request.login`
 (§ 42.6a), naming every such key in the order the collector has them.
 Nothing a file holds
-MUST reach the answer. Without `--web.debug=dangerous`, its own request
+MUST reach the answer. Without `web.ui.debug: dangerous`, its own request
 block MUST NOT make a request on any path of a run — a pasted response, a target fetched through `request_from`
 or a static target's scrape — whatever its type: it MUST be accepted of
 every request type the build has, its type saying only how its answer is
@@ -361,7 +361,7 @@ or password, a `kubernetes` collector's credential beside `api_server`, the
 password files of an `ldap` `bind_dn` and a `redis` `username`, a `grpc`
 collector's `protoset_file` or `proto_files`) MUST NOT be required of it.
 
-With `--web.debug=dangerous` the exporter MUST log a line at `warn` when it
+With `web.ui.debug: dangerous` the exporter MUST log a line at `warn` when it
 starts, saying that the playground runs Python and reads the
 server's files with the exporter's permissions. With it, a collector
 written on the page MUST NOT be refused for Python, for a key naming a file
@@ -436,7 +436,7 @@ a metric rule and of its labels MUST be left out in the same way, and the
 page MUST say that a copy with `decoder.protobuf`'s files is refused. The
 page MUST say above the editor which keys the copy left out, and, for a
 collector that runs Python, that a run of the copy is refused until the
-script is taken out. With `--web.debug=dangerous` the copy MUST keep a
+script is taken out. With `web.ui.debug: dangerous` the copy MUST keep a
 `login`, and MUST still leave out the keys ending in `_file` or `_files`,
 whose paths the page withholds, each comment saying to write the path in its
 place. `/debug/collector` MUST answer the copy as `copy` and the note as
@@ -932,7 +932,7 @@ the tab MUST show them as *Log records*. None of them MUST be queued for
 the log export. Without OTLP, a run MUST NOT carry `otlp` and the page
 MUST NOT offer the tab.
 
-With `--web.debug` on, the exporter MUST serve the OTLP endpoint test's own
+With `web.ui.debug` on, the exporter MUST serve the OTLP endpoint test's own
 page at `/debug/otlp`, which the Collectors page MUST NOT hold. While
 `otlp.enabled` has an endpoint every page's sidebar MUST link it under
 *OTLP*; without OTLP export the sidebar MUST NOT have the *OTLP* group. With `otlp.enabled` it MUST offer *Test the metrics endpoint*, with
@@ -977,3 +977,37 @@ or scrape the level does not serve, or whose `debug` value is not a
 boolean, is no run, and MUST NOT be counted. The family MUST be absent at
 `off`, and present with the kinds the level serves: `page` alone at `edit`,
 every kind at `full`.
+
+## 42.17a Switching the web pages by reload
+
+Every setting of the web pages MUST be a key of `web.ui` in the
+configuration, and none a flag: `enabled`, a boolean, true by default;
+`debug` (§ 42.17); `debug_until`, an RFC 3339 time from which `debug` MUST be
+`off`, without a reload, one that has passed being no error;
+`status_refresh` (§ 42.14a); and `show_gone`, a duration from 0 to `24h`, `1h`
+by default, of the allocator's diagram. `--web.allowed-hosts`, a guard of
+every endpoint (§ 42.5), MUST stay a flag.
+
+- With `enabled: false` every HTML page and every path under `/debug/` MUST
+  answer `404`, and debugging MUST be off whatever `debug` says. `/probe`, the
+  self-metrics, the static targets endpoint, `/health`, `/ready` and
+  `/-/reload` MUST be served as before.
+- An accepted reload, whatever its trigger, MUST apply `web.ui` to the next
+  request, and a pages' request in progress MAY end as it began. What the
+  pages show MUST be recorded with them off as with them on.
+- A reload that changes `web.ui` alone MUST NOT affect anything else: probes
+  and scrapes in flight, the static targets' schedule, results and backoff,
+  cached results, kept connections, login tokens, the self-metrics' counts, the
+  OTLP export and, in allocator mode, the members, the targets' owners and
+  the generation of the static targets.
+- `debug: dangerous` MUST take effect only when the first configuration in
+  force since the start has it, in allocator mode without a cached bundle the
+  first bundle. Set by a reload it MUST give `full` and be logged at `warn`.
+  A reload that takes it out, or `debug_until`, MUST end it until the next
+  start.
+- A change of whether the pages are served or of the level in force made by
+  a reload MUST be logged at `info`.
+- The allocator MUST apply `enabled`, `status_refresh` and `show_gone` of the
+  configuration that it serves to its own pages when it puts a changed file
+  in force, and with `enabled: false` MUST go on serving its API, `/v1/status`
+  and `/metrics`.

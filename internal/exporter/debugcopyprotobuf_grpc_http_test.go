@@ -12,7 +12,7 @@ import (
 
 // The files of decoder.protobuf, without which it does not load, are not
 // left out of a copy: the note says that a run of it is refused. With
-// --web.debug=dangerous they are, each to be written in.
+// web.ui.debug: dangerous they are, each to be written in.
 func TestEditACopyNotesTheProtobufDecodersFiles(t *testing.T) {
 	proto := testutil.WriteFile(t, "m.proto", "syntax = \"proto3\";\npackage p;\nmessage M { int64 v = 1; }\n")
 	cfg, err := config.Load(testutil.WriteFile(t, "config.yaml", `collectors:

@@ -452,6 +452,7 @@ func (a *Allocator) putInForce(base *Inputs, discovered bool, leader *peerSnapsh
 	old, now := a.inputs, a.clock.Now()
 	if !same {
 		a.inputs = in
+		a.followUI(in)
 		a.serving.Store(true)
 	}
 	if leader != nil {

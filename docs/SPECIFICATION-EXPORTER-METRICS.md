@@ -198,7 +198,7 @@ address the connection went to MUST stay. An error that rewrites the text
 of the one it wraps, as the redaction of URLs does, MUST tell the caller
 the wrapped error's caller text rewritten alike (`model.TextRewriter`).
 
-The exporter's log, a debug probe's report and, with `--web.debug=full`,
+The exporter's log, a debug probe's report and, with `web.ui.debug: full`,
 the status page MUST show each failure whole.
 
 ### 19.5 Failed probes reported as series
@@ -1851,7 +1851,7 @@ Recommended behavior:
   blank. Credential fields MUST NOT be named form fields, so a submission
   without the page's script leaves them out. A credential the collector's configuration holds MUST be named by kind
   and its value MUST NOT appear on the page. A credential typed MUST be
-  forgotten when another collector is chosen. With `--web.debug` at `edit` or
+  forgotten when another collector is chosen. With `web.ui.debug` at `edit` or
   `full`, and only then, the page MUST have the debug tools of § 42.17, which
   post their runs to `/debug/run` and a body to pick values from to
   `/debug/decode`, and read `/debug/series`, a large run's
@@ -1963,7 +1963,7 @@ Recommended behavior:
   `collector` MUST answer `400` saying the collector parameter is required,
   with the URL's shape, and one without a target its collector's request type
   requires MUST answer `400` naming the collector and the request type. With
-  `debug=true` and `--web.debug=full` it MUST answer a report of the trip
+  `debug=true` and `web.ui.debug: full` it MUST answer a report of the trip
   instead (§ 42.17).
 
 `/probe`, the self-metrics path and the static targets path MUST compress

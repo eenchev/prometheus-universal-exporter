@@ -13,6 +13,56 @@ default, something removed or a changed metric, or "Nothing; you can upgrade
 without changes." when there is nothing. `### New` and `### Fixed` follow when
 they have lines.
 
+## chart 2.28.0
+
+### What changed for you
+
+- Deploys exporter 2.28.0: read its `### What changed for you` before
+  upgrading.
+- `server.debug`, `server.statusRefresh` and `allocator.showGone` are gone.
+  Set `web.ui.debug`, `web.ui.status_refresh` and `web.ui.show_gone` in
+  `config.yaml` instead. A release that still sets one fails to render.
+
+### New
+
+- With `server.configWatchInterval`, or with the target allocator, a change of
+  `web.ui` alone rolls no pod: the pods switch their web pages and debug tools
+  in place
+  ([Switching the web pages](charts/prometheus-universal-exporter/README.md#switching-the-web-pages)).
+
+## exporter 2.28.0
+
+### What changed for you
+
+- The image no longer holds OpenSSL. A Python script there has no
+  `hashlib.pbkdf2_hmac`, `hashlib.scrypt` or hashes that only OpenSSL brings,
+  such as RIPEMD-160. MD5, SHA-1, SHA-2, SHA-3, BLAKE2 and `hmac` work as
+  before.
+- The settings of the web pages moved from flags into the configuration,
+  under `web.ui`. `--web.debug=full` is now `web: {ui: {debug: full}}`,
+  `--web.status-refresh` is `web.ui.status_refresh`, and the allocator's
+  `--web.show-gone` is `web.ui.show_gone` of the configuration it serves. The
+  three flags are gone, and an exporter or an allocator started with one
+  stops.
+- `web.ui.debug: dangerous` takes effect only in an exporter that starts with
+  it. A reload that sets it gives `full`.
+- A reload names `web.basic_auth`, `web.self_metrics` and `web.ui` among the
+  settings it changed, instead of `web`.
+
+### New
+
+- The web pages and the debug tools can be switched on and off in a running
+  exporter and allocator, by a reload of the configuration that touches
+  nothing else. `web.ui.enabled: false` serves no pages, and
+  `web.ui.debug_until` ends debugging at a time by itself
+  ([Switching the pages on and off](docs/ENDPOINTS.md#switching-the-pages-on-and-off)).
+
+### Fixed
+
+- OpenSSL's vulnerabilities no longer affect the image. Only Python's modules
+  used it, and the sandbox keeps scripts from TLS; the exporter's own TLS is
+  Go's.
+
 ## chart 2.27.0
 
 ### What changed for you

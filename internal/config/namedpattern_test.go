@@ -164,8 +164,7 @@ func eachRuleChecked(x *model.Collector) error {
 // Its series are valid when a label tells them apart, a constant with
 // another value in each or a label more, when the expression does not match
 // the name, when its rule exports what it matches under another name, when
-// a rule exports another metric under the name, and when a label reads one
-// the rule sets, written in another order. Or the scrape fails, on a
+// a rule exports another metric under the name. Or the scrape fails, on a
 // duplicate:
 // with two expressions that both match a metric the target has, a name
 // under two rules with one expression, and a constant label the target's
@@ -229,16 +228,16 @@ func TestAPatternThatMatchesANamedRulesMetricMakesItsSeriesTwice(t *testing.T) {
 		"a pattern of histograms with a scale":      {[]model.MetricRule{{Name: "lat"}, {Expression: ".*", Type: model.HistogramMetricType, Scale: &two}}, false, 0, 0, 0, "", 1},
 		"a pattern of every histogram, of that one": {[]model.MetricRule{{Name: "lat"}, {Expression: ".*", Type: model.HistogramMetricType, ErrorMode: "ignore"}}, false, 0, 0, 0, `duplicate metric series "lat"`, 2},
 
-		"a label of another value in each":          {[]model.MetricRule{{Name: "up", Labels: []model.LabelRule{static("copy", "1")}}, {Expression: "^up$", Labels: []model.LabelRule{static("copy", "2")}}}, false, 0, 0, 0, "", 2},
-		"a label more in one":                       {[]model.MetricRule{{Name: "up"}, {Expression: ".*", Labels: []model.LabelRule{static("site", "rack1")}}}, false, 0, 0, 0, "", 5},
-		"a pattern that does not match the name":    {[]model.MetricRule{{Name: "up"}, {Expression: "^node_"}}, false, 0, 0, 0, "", 3},
-		"a pattern of a longer name":                {[]model.MetricRule{{Name: "node"}, {Expression: "^node_load1$"}}, false, 0, 0, 0, "", 1},
-		"the pattern's series under another name":   {[]model.MetricRule{{Name: "up"}, {Name: "alive", Expression: "^up$"}}, false, 0, 0, 0, "", 2},
-		"another metric under the name":             {[]model.MetricRule{{Name: "up"}, {Name: "up", Expression: "^node_load1$"}}, false, 0, 0, 0, "", 2},
-		"a label that reads one it sets, otherwise": {[]model.MetricRule{{Name: "up", Labels: []model.LabelRule{reads("a", "b"), static("b", "x")}}, {Expression: "^up$", Labels: []model.LabelRule{static("b", "x"), reads("a", "b")}}}, false, 0, 0, 0, "", 2},
-		"two patterns that both match a metric":     {[]model.MetricRule{{Expression: "^node_"}, {Expression: "^node_cpu"}}, false, 0, 0, 0, `duplicate metric series "node_cpu"`, 3},
-		"a name under two rules with one pattern":   {[]model.MetricRule{{Name: "up", Expression: "^up$"}, {Expression: "^up$"}}, false, 0, 0, 0, duplicateUp, 2},
-		"a constant label the target's series has":  {[]model.MetricRule{{Name: "up"}, {Expression: "^up$", Labels: []model.LabelRule{static("job", "api")}}}, false, 0, 0, 0, duplicateUp, 2},
+		"a label of another value in each":         {[]model.MetricRule{{Name: "up", Labels: []model.LabelRule{static("copy", "1")}}, {Expression: "^up$", Labels: []model.LabelRule{static("copy", "2")}}}, false, 0, 0, 0, "", 2},
+		"a label more in one":                      {[]model.MetricRule{{Name: "up"}, {Expression: ".*", Labels: []model.LabelRule{static("site", "rack1")}}}, false, 0, 0, 0, "", 5},
+		"a pattern that does not match the name":   {[]model.MetricRule{{Name: "up"}, {Expression: "^node_"}}, false, 0, 0, 0, "", 3},
+		"a pattern of a longer name":               {[]model.MetricRule{{Name: "node"}, {Expression: "^node_load1$"}}, false, 0, 0, 0, "", 1},
+		"the pattern's series under another name":  {[]model.MetricRule{{Name: "up"}, {Name: "alive", Expression: "^up$"}}, false, 0, 0, 0, "", 2},
+		"another metric under the name":            {[]model.MetricRule{{Name: "up"}, {Name: "up", Expression: "^node_load1$"}}, false, 0, 0, 0, "", 2},
+		"a label that reads one it sets":           {[]model.MetricRule{{Name: "up", Labels: []model.LabelRule{reads("a", "b"), static("b", "x")}}, {Expression: "^up$", Labels: []model.LabelRule{static("b", "x"), reads("a", "b")}}}, true, 0, 1, 0, duplicateUp, 2},
+		"two patterns that both match a metric":    {[]model.MetricRule{{Expression: "^node_"}, {Expression: "^node_cpu"}}, false, 0, 0, 0, `duplicate metric series "node_cpu"`, 3},
+		"a name under two rules with one pattern":  {[]model.MetricRule{{Name: "up", Expression: "^up$"}, {Expression: "^up$"}}, false, 0, 0, 0, duplicateUp, 2},
+		"a constant label the target's series has": {[]model.MetricRule{{Name: "up"}, {Expression: "^up$", Labels: []model.LabelRule{static("job", "api")}}}, false, 0, 0, 0, duplicateUp, 2},
 	} {
 		x := &model.Collector{Name: "node", Decoder: model.DecoderConfig{Type: "prometheus"}, Transform: model.TransformConfig{Type: "prometheus"}}
 		applyLimitDefaults(&x.Limits)

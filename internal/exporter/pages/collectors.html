@@ -3116,7 +3116,7 @@ function drawRows() {
     return tr;
   }));
   $("series-box").hidden = samples.length === 0;
-  $("series-count").textContent = samples.length === 0 ? "(no series)" : rows.length + " of " + samples.length + " series";
+  $("series-count").textContent = samples.length === 0 ? "(no series)" : rows.length + " of " + samples.length + " rows";
   $("series-cap").hidden = rows.length <= tableRows;
   $("series-cap").textContent = "Showing the first " + tableRows + " of " + rows.length + "; filter to narrow. The text view has them all.";
 }
@@ -3727,7 +3727,7 @@ function showMore() {
   const more = result && result.more;
   $("series-more").hidden = !more;
   if (!more) return;
-  const has = sizeText(more.next) + " of the run's " + sizeText(more.bytes) + " of series, " + result.samples.length + " series";
+  const has = sizeText(more.next) + " of the run's " + sizeText(more.bytes) + " of series, " + result.samples.length + " rows";
   const offered = more.id !== undefined && !more.gone;
   $("series-more-note").textContent = result.loading ? "Loading the run's further series… The page has " + has + "."
     : more.gone ? "The page has " + has + ": the exporter no longer holds the rest, which it holds for 10 minutes after the run. Run it again to see them."

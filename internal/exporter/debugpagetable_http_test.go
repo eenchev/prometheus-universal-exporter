@@ -183,7 +183,7 @@ func TestTheDebugPageShowsTheSeriesAsATable(t *testing.T) {
 		`.toLowerCase();`,
 		`$("series-filter").addEventListener("input", drawRows);`,
 		`$("series-metric").addEventListener("change", drawRows);`,
-		`rows.length + " of " + samples.length + " series"`,
+		`rows.length + " of " + samples.length + " rows"`,
 		`const tableRows = 2000;`,
 		`const drawn = rows.slice(0, tableRows);`,
 		`"Showing the first " + tableRows + " of " + rows.length + "; filter to narrow. The text view has them all."`,

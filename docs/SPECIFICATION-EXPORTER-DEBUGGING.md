@@ -795,7 +795,7 @@ descending; `value`, `le` and `quantile` MUST sort as numbers, `+Inf` and
 `-Inf` included, and a sample without the label MUST sort last either way.
 A filter MUST keep the rows whose name, a `label=value` or value holds its
 text, case-insensitively, and a list of the metrics MUST keep one metric's;
-the page MUST say how many rows are left of how many, `<n> of <m> series`.
+the page MUST say how many rows are left of how many, `<n> of <m> rows`.
 It MUST draw at most 2000 rows, saying when there are more that it shows
 the first 2000 and that a filter narrows them, and the text MUST stay whole.
 A lint finding MUST be shown on the rows of the metric it names, by

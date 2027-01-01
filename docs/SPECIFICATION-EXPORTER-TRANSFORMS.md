@@ -1506,6 +1506,10 @@ expression:
 | `xpath` | XPath selecting numeric text | XPath evaluated at each selected node, an absolute path in it from the document, or `@attribute` |
 | `prometheus` | regular expression matching source metric names | destination label name to source label name |
 
+A `prometheus` rule's label MUST be read from the series as the target gave
+it, whatever the rule's other labels set, so two labels can trade values and
+the order of `labels` changes nothing.
+
 A `prometheus` rule's `expression` is a regular expression matched anywhere
 in the name the target gives a metric; a rule without one MUST match the
 metric its `name` names, and an `expression` written `""` is the key left
@@ -1572,9 +1576,7 @@ they are alike in
   left out;
 - their labels: the same label names, each with the same `value` or the
   same `expression`, in whatever order the labels are written (a rule
-  names a label once, § 24.2); and in a `prometheus` rule one of whose labels reads a label
-  the rule sets under another name, where the order decides the value, all
-  the labels are compared in the order they are written;
+  names a label once, § 24.2);
 - `value_map` and `time_format`, which say which texts the rule reads a
   value from: of two rules that differ in one, each MAY read what the other
   cannot — a field that is `up` or a number, a time written one way or

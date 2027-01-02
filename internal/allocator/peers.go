@@ -744,12 +744,7 @@ func (p *peers) round(ctx context.Context) {
 		p.leaderChanges++
 	}
 	p.decided, p.leader, p.leading = decided, leader, leading
-	var leaderID string
-	if decided && !leading {
-		if st := p.known[leader]; st != nil {
-			leaderID = st.answer.ID
-		}
-	}
+	leaderID := p.leaderIDOf(leader, decided, leading)
 	first := decided && !p.hadLeader
 	p.hadLeader = p.hadLeader || decided
 	live, quorum := 1+len(others), p.quorum
@@ -769,6 +764,18 @@ func (p *peers) round(ctx context.Context) {
 		return
 	}
 	p.act(ctx, leader, leaderID, leading, !wasLeading, others)
+}
+
+// leaderIDOf returns the process id of the leader when following it.
+// Called under mu.
+func (p *peers) leaderIDOf(leader netip.AddrPort, decided, leading bool) string {
+	if !decided || leading {
+		return ""
+	}
+	if st := p.known[leader]; st != nil {
+		return st.answer.ID
+	}
+	return ""
 }
 
 // markSame finds the addresses in known that are of one instance, as those of

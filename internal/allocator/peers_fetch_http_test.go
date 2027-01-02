@@ -124,8 +124,8 @@ func TestServeSnapshotSendsInstanceIDHeader(t *testing.T) {
 
 // A snapshot fetch refuses an answer from a different instance than the leader
 // elected for that fetch, whether by the header (on 200 or 304) or by the
-// snapshot body. An absent header is accepted for rolling updates with older
-// allocators.
+// snapshot body. A 304 with no header is also refused because there is no body
+// to verify; a 200 with no header is accepted if its body id matches.
 func TestSnapshotFetchVerifiesLeaderIdentity(t *testing.T) {
 	p := writeInputs(t, testConfig, "", twoJobs(stableSD(t).URL, false))
 	id, _ := json.Marshal(mustLoad(t, p).sources[0].identity())
@@ -151,9 +151,9 @@ func TestSnapshotFetchVerifiesLeaderIdentity(t *testing.T) {
 		{name: "200 missing body id", status: http.StatusOK, body: bodyOf("", "bad.example:80"), wantErr: true},
 		{name: "200 wrong header id", status: http.StatusOK, headerID: "replacement", body: bodyOf("leader", "bad.example:80"), wantErr: true},
 		{name: "304 wrong header id", status: http.StatusNotModified, headerID: "replacement", wantErr: true},
+		{name: "304 absent header", status: http.StatusNotModified, wantErr: true},
 		{name: "200 absent header matching body", status: http.StatusOK, body: bodyOf("leader", "ok.example:80")},
 		{name: "200 matching header and body", status: http.StatusOK, headerID: "leader", body: bodyOf("leader", "ok.example:80")},
-		{name: "304 absent header", status: http.StatusNotModified},
 		{name: "304 matching header", status: http.StatusNotModified, headerID: "leader"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

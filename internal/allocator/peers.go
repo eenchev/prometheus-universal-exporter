@@ -1086,8 +1086,9 @@ type snapshotSource struct {
 // fetchSnapshot takes addr's snapshot and puts what it found in force
 // (takeSnapshot). wantID is the process id addr answered with at PeerPath;
 // a response from another instance is refused, whether by the header on a
-// 200 or 304 response or by the snapshot's own id. An absent header is
-// accepted for rolling updates with older allocators.
+// 200 or 304 response or by the snapshot's own id. A 304 has no body, so
+// an absent header is refused on 304; on 200 an absent header is accepted
+// for rolling updates with older allocators and the body's id is verified.
 //
 // In If-None-Match, the fetch names the digest of what this instance holds,
 // not of the snapshot it took last. So a 304 says the instance holds what
@@ -1133,14 +1134,17 @@ func (p *peers) fetchSnapshot(ctx context.Context, addr netip.AddrPort, wantID s
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return false, false, fmt.Errorf("%s answered %s: %s", SnapshotPath, resp.Status, fetch.BrokerSaid(strings.TrimSpace(string(body))))
 	}
-	// An older allocator does not send the header, so an absent one is
-	// accepted for rolling updates; a present one must match the leader
-	// this fetch was meant for, catching a replacement on a 304 too, which
-	// has no body.
-	if gotID := resp.Header.Get(instanceIDHeader); wantID != "" && gotID != "" && gotID != wantID {
+	// A present header must match the leader this fetch was meant for,
+	// catching a replacement before reading a 200 body or accepting a 304.
+	gotID := resp.Header.Get(instanceIDHeader)
+	if wantID != "" && gotID != "" && gotID != wantID {
 		return false, false, fmt.Errorf("the snapshot is from instance %q, not %q", gotID, wantID)
 	}
 	if resp.StatusCode == http.StatusNotModified {
+		// A 304 has no body, so an absent header cannot be verified.
+		if wantID != "" && gotID == "" {
+			return false, false, fmt.Errorf("the snapshot answered 304 with no instance ID, want %q", wantID)
+		}
 		// The leader holds what this instance does, so it has every source
 		// this instance has: any this instance asked itself, the leader
 		// lacking it, is the leader's to ask now.

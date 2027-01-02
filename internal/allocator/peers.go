@@ -45,6 +45,10 @@ const (
 	VotePath = "/v1/peer/vote"
 	// SnapshotPath answers what the instance's discovery sources found.
 	SnapshotPath = "/v1/peer/snapshot"
+	// instanceIDHeader names the allocator process answering a snapshot
+	// request, so a follower can verify the sender on a 304 response too,
+	// which has no body.
+	instanceIDHeader = "X-Pue-Instance-Id"
 )
 
 // The timings of the peers are PeerOptions' CheckInterval, CheckTimeout,
@@ -740,6 +744,7 @@ func (p *peers) round(ctx context.Context) {
 		p.leaderChanges++
 	}
 	p.decided, p.leader, p.leading = decided, leader, leading
+	leaderID := p.leaderIDOf(leader, decided, leading)
 	first := decided && !p.hadLeader
 	p.hadLeader = p.hadLeader || decided
 	live, quorum := 1+len(others), p.quorum
@@ -758,7 +763,19 @@ func (p *peers) round(ctx context.Context) {
 		p.a.setDiscovering(false)
 		return
 	}
-	p.act(ctx, leader, leading, !wasLeading, others)
+	p.act(ctx, leader, leaderID, leading, !wasLeading, others)
+}
+
+// leaderIDOf returns the process id of the leader when following it.
+// Called under mu.
+func (p *peers) leaderIDOf(leader netip.AddrPort, decided, leading bool) string {
+	if !decided || leading {
+		return ""
+	}
+	if st := p.known[leader]; st != nil {
+		return st.answer.ID
+	}
+	return ""
 }
 
 // markSame finds the addresses in known that are of one instance, as those of
@@ -830,7 +847,7 @@ func (p *peers) logLeader(self, leader netip.AddrPort, leading, decided bool, li
 // act does what the round decided: leading, it asks its discovery sources,
 // after taking its live peers' snapshots first when it comes to lead (comes)
 // without targets of every source; following, it takes the leader's snapshot.
-func (p *peers) act(ctx context.Context, leader netip.AddrPort, leading, comes bool, others []livePeer) {
+func (p *peers) act(ctx context.Context, leader netip.AddrPort, leaderID string, leading, comes bool, others []livePeer) {
 	if leading {
 		if comes && !p.a.holdsEverySource() {
 			// An instance that leads before it ever followed (as one that
@@ -839,10 +856,10 @@ func (p *peers) act(ctx context.Context, leader netip.AddrPort, leading, comes b
 			// the bundles until its sources first answer. It asks its
 			// sources once the fetches end, whether it took a snapshot or
 			// not. One that does not answer the checks is not asked.
-			var from []netip.AddrPort
+			var from []snapshotPeer
 			for _, o := range others {
 				if o.fresh {
-					from = append(from, o.addr)
+					from = append(from, snapshotPeer{addr: o.addr, id: o.answer.ID})
 				}
 			}
 			if len(from) > 0 {
@@ -858,7 +875,7 @@ func (p *peers) act(ctx context.Context, leader netip.AddrPort, leading, comes b
 		p.a.setDiscovering(true)
 		return
 	}
-	if f := p.fetch; f != nil && !f.seed && f.addr == leader && f.running() {
+	if f := p.fetch; f != nil && !f.seed && f.addr == leader && f.id == leaderID && f.running() {
 		// One fetch at a time: the leader's snapshot is still on its way.
 		p.a.setDiscovering(false)
 		return
@@ -870,15 +887,23 @@ func (p *peers) act(ctx context.Context, leader netip.AddrPort, leading, comes b
 	}
 	p.stopFetch()
 	p.a.setDiscovering(false)
-	p.startFetch(ctx, leader)
+	p.startFetch(ctx, leader, leaderID)
+}
+
+// snapshotPeer is a peer whose snapshot is fetched, and the process id it
+// answered with at PeerPath.
+type snapshotPeer struct {
+	addr netip.AddrPort
+	id   string
 }
 
 // snapshotFetch is a fetch of a peer's snapshot. It runs beside the rounds,
 // so a peer that is slow to write it, or hangs, delays no check. seed says
 // it is the fetches of an instance coming to lead (startSeed), which asks its
-// sources once they end; addr is not set then.
+// sources once they end; addr and id are not set then.
 type snapshotFetch struct {
 	addr   netip.AddrPort
+	id     string
 	seed   bool
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -908,13 +933,13 @@ func (p *peers) stopFetch() {
 // long as it does not. Once it brought a snapshot, the next round starts the
 // next one. So a change reaches a follower at once, and changes that follow
 // one another closely send it a snapshot at most every check interval.
-func (p *peers) startFetch(ctx context.Context, addr netip.AddrPort) {
-	p.runFetch(ctx, &snapshotFetch{addr: addr}, func(ctx context.Context) {
+func (p *peers) startFetch(ctx context.Context, addr netip.AddrPort, id string) {
+	p.runFetch(ctx, &snapshotFetch{addr: addr, id: id}, func(ctx context.Context) {
 		wait := max(p.o.SnapshotWait, 0)
-		agreed, held, err := p.fetchSnapshot(ctx, addr, wait)
+		agreed, held, err := p.fetchSnapshot(ctx, addr, id, wait)
 		for err == nil && held && ctx.Err() == nil {
 			p.fetched(addr, agreed)
-			agreed, held, err = p.fetchSnapshot(ctx, addr, wait)
+			agreed, held, err = p.fetchSnapshot(ctx, addr, id, wait)
 		}
 		switch {
 		case ctx.Err() != nil:
@@ -933,16 +958,16 @@ func (p *peers) startFetch(ctx context.Context, addr netip.AddrPort) {
 // one after another until this instance holds targets of every source: one
 // that has just started too has none. No fetch begins once the snapshot
 // timeout has passed. This instance, coming to lead, then asks its sources.
-func (p *peers) startSeed(ctx context.Context, from []netip.AddrPort) {
+func (p *peers) startSeed(ctx context.Context, from []snapshotPeer) {
 	p.runFetch(ctx, &snapshotFetch{seed: true}, func(ctx context.Context) {
 		began := time.Now()
-		for _, addr := range from {
+		for _, peer := range from {
 			if ctx.Err() != nil || p.a.holdsEverySource() || time.Since(began) >= p.o.SnapshotTimeout {
 				break
 			}
 			// A failure leaves the new leader to the others, and to its
 			// sources.
-			_, _, _ = p.fetchSnapshot(ctx, addr, 0)
+			_, _, _ = p.fetchSnapshot(ctx, peer.addr, peer.id, 0)
 		}
 		if ctx.Err() != nil {
 			return
@@ -1059,18 +1084,24 @@ type snapshotSource struct {
 }
 
 // fetchSnapshot takes addr's snapshot and puts what it found in force
-// (takeSnapshot). In If-None-Match, the fetch names the digest of what this
-// instance holds, not of the snapshot it took last. So a 304 says the
-// instance holds what the leader does. If anything made the two differ since
-// (a reload that reached one first, or the instance's own sources answering
-// while it led), the next fetch is answered with the snapshot and corrects
-// it. agreed says the instance holds what the snapshot holds once it is taken.
+// (takeSnapshot). wantID is the process id addr answered with at PeerPath;
+// a response from another instance is refused, whether by the header on a
+// 200 or 304 response or by the snapshot's own id. A 304 has no body, so
+// an absent header is refused on 304; on 200 an absent header is accepted
+// for rolling updates with older allocators and the body's id is verified.
+//
+// In If-None-Match, the fetch names the digest of what this instance holds,
+// not of the snapshot it took last. So a 304 says the instance holds what
+// the leader does. If anything made the two differ since (a reload that
+// reached one first, or the instance's own sources answering while it led),
+// the next fetch is answered with the snapshot and corrects it. agreed says
+// the instance holds what the snapshot holds once it is taken.
 //
 // The leader holds the fetch for wait while it holds what the fetch names,
 // and held says it did so to the end. What this instance holds may change
 // meanwhile, which the fetch no longer names: it is then given up on, with
 // errHoldsOther.
-func (p *peers) fetchSnapshot(ctx context.Context, addr netip.AddrPort, wait time.Duration) (agreed, held bool, err error) {
+func (p *peers) fetchSnapshot(ctx context.Context, addr netip.AddrPort, wantID string, wait time.Duration) (agreed, held bool, err error) {
 	_, holds := p.a.snapshotOf()
 	path := SnapshotPath
 	if wait > 0 {
@@ -1099,17 +1130,26 @@ func (p *peers) fetchSnapshot(ctx context.Context, addr netip.AddrPort, wait tim
 	// The wait is over: what is left of the answer has the snapshot timeout.
 	timeout := time.AfterFunc(p.o.SnapshotTimeout, func() { cancel(context.DeadlineExceeded) })
 	defer timeout.Stop()
-	switch resp.StatusCode {
-	case http.StatusNotModified:
+	if resp.StatusCode != http.StatusNotModified && resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return false, false, fmt.Errorf("%s answered %s: %s", SnapshotPath, resp.Status, fetch.BrokerSaid(strings.TrimSpace(string(body))))
+	}
+	// A present header must match the leader this fetch was meant for,
+	// catching a replacement before reading a 200 body or accepting a 304.
+	gotID := resp.Header.Get(instanceIDHeader)
+	if wantID != "" && gotID != "" && gotID != wantID {
+		return false, false, fmt.Errorf("the snapshot is from instance %q, not %q", gotID, wantID)
+	}
+	if resp.StatusCode == http.StatusNotModified {
+		// A 304 has no body, so an absent header cannot be verified.
+		if wantID != "" && gotID == "" {
+			return false, false, fmt.Errorf("the snapshot answered 304 with no instance ID, want %q", wantID)
+		}
 		// The leader holds what this instance does, so it has every source
 		// this instance has: any this instance asked itself, the leader
 		// lacking it, is the leader's to ask now.
 		p.a.takeSnapshot(nil)
 		return true, wait > 0 && time.Since(asked) >= wait, nil
-	case http.StatusOK:
-	default:
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return false, false, fmt.Errorf("%s answered %s: %s", SnapshotPath, resp.Status, fetch.BrokerSaid(strings.TrimSpace(string(body))))
 	}
 	limit := p.a.maxSnapshotBytes()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
@@ -1122,6 +1162,9 @@ func (p *peers) fetchSnapshot(ctx context.Context, addr netip.AddrPort, wait tim
 	var s peerSnapshot
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return false, false, fmt.Errorf("the snapshot is not one an allocator serves: %w", err)
+	}
+	if wantID != "" && s.ID != wantID {
+		return false, false, fmt.Errorf("the snapshot is from instance %q, not %q", s.ID, wantID)
 	}
 	p.a.takeSnapshot(&s)
 	_, holds = p.a.snapshotOf()
@@ -1464,6 +1507,7 @@ func (a *Allocator) serveSnapshot(w http.ResponseWriter, r *http.Request) {
 		s, etag := a.snapshotOf()
 		if etag != have {
 			w.Header().Set("ETag", `"`+etag+`"`)
+			w.Header().Set(instanceIDHeader, s.ID)
 			writeJSONTo(w, r, s)
 			return
 		}
@@ -1476,6 +1520,7 @@ func (a *Allocator) serveSnapshot(w http.ResponseWriter, r *http.Request) {
 		case <-expired:
 		}
 		w.Header().Set("ETag", `"`+etag+`"`)
+		w.Header().Set(instanceIDHeader, s.ID)
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
